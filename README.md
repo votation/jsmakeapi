@@ -6,6 +6,8 @@
 
 Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages. Your schema never leaves your browser, everything is stored in its local storage.
 
+Watch the 3-minute tutorial: [in English](https://youtu.be/RMht0flPE3E), [in French](https://youtu.be/kM6CopufcTc).
+
 From the structure of your MySQL databases, this generator writes:
 
 - one **PHP API** per database (`api_json.php`), with add, edit, delete, read, search and count for every table;
