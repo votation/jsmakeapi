@@ -89,6 +89,7 @@ function defaultSite(bases) {
 	"js_file": "lib/generated.js",
 	"js_library": "lib/common.js",
 	"language": "en",
+	"languages": ["en"],
 	"api_info": {"title": "API {base}", "description": "API {base}", "email": "contact@example.org"},
 	"visitor_tables": {},
 	"admin_fields": {},
@@ -105,7 +106,7 @@ function updateSiteBases() {
 // Write a rule in the settings when the editor changes it. Returns false if the rule is spread over several lines: it is left alone
 function setSiteRule(name, value) {
 	const site = byId('site');
-	const line = new RegExp(`^(\\s*"${name}": )\\{.*\\}(,?)$`, 'm');
+	const line = new RegExp(`^(\\s*"${name}": )[{[].*[\\]}](,?)$`, 'm');
 	if (line.test(site.value)) site.value = site.value.replace(line, (all, start, end) => start + JSON.stringify(value) + end);
 	else if (site.value.includes(`"${name}"`)) return false;
 	else site.value = site.value.replace(/^\{/m, () => `{\n	"${name}": ${JSON.stringify(value)},`);

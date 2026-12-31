@@ -65,6 +65,9 @@ function adminLevel(table) {
 	return readToken()['roles']?.['administrator']?.[table] || 0;
 }
 
+// LANGUAGES OF THE SITE: a text in several languages has one value for each. See languages in cfg/site.jsonc
+const LANGUAGES = {languages};
+
 // HOW TO READ THIS FILE
 // It repeats the same short functions for each table. All the work is in {library}:
 // - callApi() sends the request to the API: it is the only place this file sends data from;
@@ -82,7 +85,7 @@ $CUSTOMERRORS = array(); // Syntax errors in these fragments, per database
 $OVERVIEW = array(); // Overview: one line per table
 
 //========================================================================
-// HTML HEAD + FONCTIONS JAVASCRIPT
+// HTML HEAD + JAVASCRIPT FUNCTIONS
 //========================================================================
 echo <<<EOD
 <!DOCTYPE html>
@@ -198,6 +201,7 @@ function filterFieldInfo($_B, $_T, $field, $_field_info) { // Lighten the inform
 
 	if (isset($_field_info['ENUM'])) $_field_info['ENUM'] = implode("|", enumValues($_field_info));
 	if (str_ends_with($_field_info['SQLTYPE'], 'text')) $_field_info['BYTES'] = 1; // LENGTH is in bytes, not in characters
+	if (preg_match('/^decimal\(\d+,(\d+)\)/', $_field_info['SQLTYPE'], $found)) $_field_info['DECIMALS'] = (int)$found[1];
 	unset($_field_info['COMMENT']);
 	unset($_field_info['SQLTYPE']);
 	return json_encode($_field_info);
@@ -211,7 +215,7 @@ function openApiType($_field_info) {
 }
 
 // WHAT A CHECK CONSTRAINT SAYS ABOUT A FIELD. The others are left to MySQL, which refuses the record.
-// ((`places` >= 1) and (`places` <= 100)) gives CONSTRAINT. A comparison with another field or with a text is left to MySQL.
+// ((`places` >= 1) and (`places` <= 100)) gives CONSTRAINT, also with dates. A comparison with another field or with a text is left to MySQL.
 // regexp_like(`email`,_utf8mb4'...') gives PATTERN. With 'c' at the end, capitals count: EXACT_CASE
 function readcheck(string $field, string $check): array {
 	$name = "`".$field."`";
@@ -222,9 +226,10 @@ function readcheck(string $field, string $check): array {
 		if ($found[1] != $name) return array();
 		return array('PATTERN' => stripslashes($found[2])) + ((($found[3] ?? '') == 'c') ? array('EXACT_CASE' => 1) : array());
 	}
-	$number = '(-?[\d.]+|-\([\d.]+\))';
-	$limits = preg_replace('/\((`\w+`) between '.$number.' and '.$number.'\)/', '(($1 >= $2) and ($1 <= $3))', $check);
-	if (!str_contains($limits, $name) || !preg_match('/[<>]/', $limits) || preg_match('/[`\']/', str_replace($name, '', $limits))) return array();
+	$value = "(-?[\\d.]+|-\\([\\d.]+\\)|'[\\d :-]+')";
+	$day = "/_utf8mb4('\\d{4}-\\d\\d-\\d\\d( \\d\\d:\\d\\d:\\d\\d)?')/";
+	$limits = preg_replace('/\((`\w+`) between '.$value.' and '.$value.'\)/', '(($1 >= $2) and ($1 <= $3))', preg_replace($day, '$1', $expression));
+	if (!str_contains($limits, $name) || !preg_match('/[<>]/', $limits) || preg_match('/[`\']/', preg_replace("/ '[\\d :-]+'/", '', str_replace($name, '', $limits)))) return array();
 	return array('CONSTRAINT' => str_replace(" and ", " && ", $limits));
 }
 
@@ -489,7 +494,7 @@ echo "</div>\n";
 
 // The example given at the top of the JavaScript: the one of the settings, otherwise the first table
 if (empty($_JS_EXAMPLE)) $_JS_EXAMPLE = array($_DATABASES[0], array_key_first($SQL[$_DATABASES[0]]), 'created');
-$JAVASCRIPT = str_replace(array('{library}', '{base}', '{table}', '{field}'), array_merge(array($_JS_LIBRARY), $_JS_EXAMPLE), $JAVASCRIPT);
+$JAVASCRIPT = str_replace(array('{library}', '{languages}', '{base}', '{table}', '{field}'), array_merge(array($_JS_LIBRARY, json_encode($_SITE['languages'] ?? array($_LANGUAGE))), $_JS_EXAMPLE), $JAVASCRIPT);
 echo "<h2>SCHEMA SQL2JSON : <span id='_SCHEMA'></span></h2>";
 echo "<textarea rows=20 class='MyTextArea' id='SCHEMA' style='width:60%;' >".json_encode($SQL, JSON_PRETTY_PRINT)."</textarea><br>";
 
@@ -591,7 +596,7 @@ foreach ($_DATABASES as $_B)
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 		{
 			$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."']))\n";
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
@@ -613,10 +618,14 @@ foreach ($_DATABASES as $_B)
 			if (isset($_field_info['CONSTRAINT']))
 				$PHPBACKEND .= "		if (!".str_replace("`".$field."`", "\$".$_table."['".$field."']", $_field_info['CONSTRAINT']).")\n			http_reply(400, '".addtranslation($_T."_".$field."_outofrange")."');\n";
 
+			// Check the period, for a date marked PAST or FUTURE
+			foreach (array('PAST', 'FUTURE') as $period)
+				if (isset($_field_info[$period])) $PHPBACKEND .= "		if (!is_".strtolower($period)."(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation($_T."_".$field."_must_be_".strtolower($period))."');\n";
+
 			// Check the reference to the other table
 			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_reference_".$_T."_".$field)."');\n";
 
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= "\n";
 		
@@ -737,7 +746,7 @@ foreach ($_DATABASES as $_B)
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 		{
 			$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."']))\n";
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
@@ -759,10 +768,14 @@ foreach ($_DATABASES as $_B)
 			if (isset($SQL[$_B][$_T]['FIELDS'][$field]['CONSTRAINT']))
 				$PHPBACKEND .= "		if (!".str_replace("`".$field."`", "\$".$_table."['".$field."']", $_field_info['CONSTRAINT']).")\n			http_reply(400, '".addtranslation($_T."_".$field."_outofrange")."');\n";
 
+			// Check the period, for a date marked PAST or FUTURE
+			foreach (array('PAST', 'FUTURE') as $period)
+				if (isset($_field_info[$period])) $PHPBACKEND .= "		if (!is_".strtolower($period)."(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation($_T."_".$field."_must_be_".strtolower($period))."');\n";
+
 			// Check the reference to the other table (uuids do not change, unless EVOLUTIVE: see above)
 			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_reference_".$_T."_".$field)."');\n";
 
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= "\n";
 

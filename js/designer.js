@@ -4,7 +4,7 @@
 
 const designer = {
 	base: '', // database shown
-	table: '', // table choisie
+	table: '', // table open in the panel
 	field: '', // field open in the panel of the table
 	allFields: true, // show all the fields, or only the links
 	positions: {}, // 'base.table' => [x, y]
@@ -28,24 +28,8 @@ const FIELD_WORDS = {
 	PUBLIC: 'shown to everyone in a PERSONAL table',
 	SECRET: 'never sent back',
 	READONLY: 'edited only by an administrator',
-	PERMANENT: 'never changes once added',
-	MULTILNG: 'text in several languages'
+	PERMANENT: 'never changes once added'
 };
-// The formats on offer for a text. Any other regular expression can be written by hand
-const FIELD_PATTERNS = {
-	'': 'Any text',
-	'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$': 'E-mail address',
-	'^\\+?[0-9][0-9 .()-]{5,18}[0-9]$': 'Phone number',
-	'^https?://[^\\s]+$': 'Web address',
-	'^[0-9]+$': 'Digits only',
-	'^[a-z0-9]+(-[a-z0-9]+)*$': 'Short name for an address: my-page'
-};
-// The types on offer. The MySQL type can still be edited by hand
-const FIELD_KINDS = {
-	'varchar(255)': 'Short text', text: 'Long text', int: 'Whole number', 'decimal(10,2)': 'Decimal number', 'tinyint(1)': 'Yes or no',
-	date: 'Date', datetime: 'Date and time', "enum('A','B')": 'Choice from a list', 'char(36)': 'Link to a record'
-};
-
 const designerTables = () => project.bases.get(designer.base) ?? new Map();
 const currentTable = () => designerTables().get(designer.table);
 const isLinked = (table, field) => table.foreignKeys.find(key => (key.fields.length == 1) && (key.fields[0] == field));
@@ -252,15 +236,16 @@ function checkType(text) {
 	catch { return ''; }
 }
 
-// The limits of a number, written in a CHECK constraint: returns [minimum, maximum], '' when there is none
+// The limits of a number or a date, written in a CHECK constraint: returns [minimum, maximum], '' when there is none
 function readLimits(table, field) {
-	const find = sign => table.checks.map(check => check.match(new RegExp(`\\(\`${field}\` ${sign} (-?\\(?[\\d.]+\\)?)\\)`))?.[1]).find(Boolean)?.replace(/[()]/g, '') ?? '';
+	const find = sign => table.checks.map(check => readCheck(field, check).limits?.match(new RegExp(` ${sign} (-?\\(?[\\d.]+\\)?|'[^']+')\\)`))?.[1]).find(Boolean)?.replace(/[()']/g, '') ?? '';
 	return [find('>='), find('<=')];
 }
 
 function setLimits(table, field, [minimum, maximum]) {
 	const name = `\`${field}\``;
-	const parts = [...(minimum === '' ? [] : [`(${name} >= ${Number(minimum)})`]), ...(maximum === '' ? [] : [`(${name} <= ${Number(maximum)})`])];
+	const written = limit => isNaN(limit) ? `_utf8mb4'${limit}'` : Number(limit);
+	const parts = [...(minimum === '' ? [] : [`(${name} >= ${written(minimum)})`]), ...(maximum === '' ? [] : [`(${name} <= ${written(maximum)})`])];
 	table.checks = table.checks.filter(check => !check.includes(name));
 	if (parts.length) table.checks.push(parts.length > 1 ? `(${parts.join(' and ')})` : parts[0]);
 }
@@ -270,9 +255,9 @@ function readPattern(table, field) {
 	return table.checks.map(check => readCheck(field, check).pattern).find(Boolean) ?? '';
 }
 
-function setPattern(table, field, pattern) {
+function setPattern(table, field, pattern, exactCase = false) {
 	table.checks = table.checks.filter(check => !readCheck(field, check).pattern);
-	if (pattern) table.checks.push(`regexp_like(\`${field}\`,_utf8mb4${sqlQuote(pattern)})`);
+	if (pattern) table.checks.push(`regexp_like(\`${field}\`,_utf8mb4${sqlQuote(pattern)}${exactCase ? ",_utf8mb4'c'" : ''})`);
 }
 
 //========================================================================
@@ -516,8 +501,7 @@ function drawField(panel, table, column) {
 		renameField(table, column.name, name);
 		designer.field = name;
 	});
-	const kind = Object.keys(FIELD_KINDS).find(type => type.replace(/\(.*/, '') == column.type.replace(/\(.*/, '')) ?? '';
-	formChoice(box, 'Type', {...FIELD_KINDS, ...(kind ? {} : {'': 'Other'})}, kind, type => changeType(table, column, type));
+	drawKind(box, table, column); // see fields.js
 	formLine(box, 'MySQL type', 'input', {id: 'field_type', value: column.type, spellcheck: false}, value => {
 		const type = checkType(value);
 		if (type) changeType(table, column, type);
@@ -543,10 +527,9 @@ function drawField(panel, table, column) {
 			setLimits(table, column.name, limits);
 		}));
 	}
-	if (/^(var)?char|text$/.test(column.type) && (column.type != 'char(36)') && !words.includes('MULTILNG'))
+	if (/^(var)?char|text$/.test(column.type) && (column.type != 'char(36)') && !words.some(isKindWord))
 	{
 		const pattern = readPattern(table, column.name);
-		formChoice(box, 'Format', {...FIELD_PATTERNS, ...(pattern in FIELD_PATTERNS ? {} : {[pattern]: 'Other'})}, pattern, value => setPattern(table, column.name, value));
 		formLine(box, 'Regular expression', 'input', {id: 'field_pattern', value: pattern, placeholder: 'none', spellcheck: false}, value => {
 			try { new RegExp(value, 'u'); }
 			catch { return alert(`“${value}” is not a valid regular expression.`); }
@@ -562,11 +545,6 @@ function drawField(panel, table, column) {
 	{
 		const input = formLine(box, word, 'input', {type: 'checkbox', checked: words.includes(word)}, value => {
 			column.comment = writeComment(value ? [...words, word] : words.filter(other => other != word), text);
-			if (word != 'MULTILNG') return;
-			// A multilingual text is stored as JSON: {"en": "...", "fr": "..."}
-			const check = `json_valid(\`${column.name}\`)`;
-			table.checks = table.checks.filter(other => other != check);
-			if (value) { column.type = 'text'; table.checks.push(check); }
 		});
 		node(input.parentNode, 'small', FIELD_WORDS[word]);
 	}
@@ -578,15 +556,9 @@ function drawField(panel, table, column) {
 
 function changeType(table, column, type) {
 	if (!type || (type == column.type)) return;
-	const family = text => text.replace(/\(.*/, '');
-	if (family(type) != family(column.type))
-	{
-		column.default = null; // a date cannot keep the default value of a number
-		column.extra = '';
-		setLimits(table, column.name, ['', '']);
-		setLink(table, column.name, '');
-		if (externalLink(table, column.name)) setExternalLink(table, column.name, '');
-	}
+	const isText = text => /^(var)?char|text$/.test(text) && (text != 'char(36)');
+	// A date cannot keep the default value of a number, nor its limits
+	if ((typeFamily(type) != typeFamily(column.type)) && !(isText(type) && isText(column.type))) forgetRules(table, column);
 	column.type = type;
 }
 

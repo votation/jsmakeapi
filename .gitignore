@@ -3,6 +3,7 @@
 /cfg/site.jsonc
 /cfg/openapi_paths.json
 /codecustom/
+/files/
 /lib/generated.js
 /*.example.org/
 .env*

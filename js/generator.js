@@ -31,15 +31,16 @@ function enumValues(info) {
 }
 
 // WHAT A CHECK CONSTRAINT SAYS ABOUT A FIELD, in the form written by MySQL 8. The others are left to MySQL, which refuses the record.
-// ((`places` >= 1) and (`places` <= 100)) gives limits. A comparison with another field or with a text is left to MySQL.
+// ((`places` >= 1) and (`places` <= 100)) gives limits, also with dates. A comparison with another field or with a text is left to MySQL.
 // regexp_like(`email`,_utf8mb4'...') gives pattern. With 'c' at the end, capitals count
 function readCheck(field, check) {
 	const name = `\`${field}\``;
 	const expression = check.match(/^regexp_like\((`\w+`),_utf8mb4'((?:[^'\\]|\\.|'')*)'(?:,_utf8mb4'(\w+)')?\)$/s);
 	if (expression) return (expression[1] == name) ? {pattern: sqlString(expression[2], "'"), exactCase: expression[3] == 'c'} : {};
-	const number = '(-?[\\d.]+|-\\([\\d.]+\\))';
-	const limits = check.replace(new RegExp(`\\((\`\\w+\`) between ${number} and ${number}\\)`, 'g'), '(($1 >= $2) and ($1 <= $3))');
-	if (!limits.includes(name) || !/[<>]/.test(limits) || /[`']/.test(limits.replaceAll(name, ''))) return {};
+	const value = "(-?[\\d.]+|-\\([\\d.]+\\)|'[\\d :-]+')";
+	const day = /_utf8mb4('\d{4}-\d\d-\d\d( \d\d:\d\d:\d\d)?')/g;
+	const limits = check.replace(day, '$1').replace(new RegExp(`\\((\`\\w+\`) between ${value} and ${value}\\)`, 'g'), '(($1 >= $2) and ($1 <= $3))');
+	if (!limits.includes(name) || !/[<>]/.test(limits) || /[`']/.test(limits.replaceAll(name, '').replace(/ '[\d :-]+'/g, ''))) return {};
 	return {limits: limits.replaceAll(' and ', ' && ')};
 }
 
@@ -184,7 +185,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun
 	}
 
 	const example = site.js_example?.length ? site.js_example : [servers[0]?.base, servers[0]?.tables[0].table, 'created'];
-	let js = jsHeader(site.js_library, example);
+	let js = jsHeader(site.js_library, example, site.languages ?? [site.language ?? 'en']);
 
 	for (const {base, tables} of servers)
 	{

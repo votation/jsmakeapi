@@ -78,7 +78,8 @@ Copy the `lib/` folder of this repository into the site, next to the folder of t
 | `lib/login.php` | login: e-mail and password in exchange for a signed token |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
-| `lib/setup.php` | on the command line: make the token keys, hash a password |
+| `lib/upload.php` | receives photos and files, checks them and gives them a name |
+| `lib/setup.php` | on the command line: make the token keys, create the folder of the files, hash a password |
 
 `php lib/setup.php keys` makes the keys. The settings are environment variables, for example in the Apache configuration:
 
@@ -91,12 +92,17 @@ Copy the `lib/` folder of this repository into the site, next to the folder of t
 | `SIGNUP_URL` | page that receives the sign-up link, for example `https://www.example.org/signup.html` |
 | `MAIL_FROM` | sender of the sign-up e-mails |
 | `SIGNUP_FIELDS` | other fields of `citizens` to fill in at sign-up, separated by commas (`username` by default) |
+| `UPLOAD_DIR` | folder of the files received (`files`, next to `lib/`, by default) |
+| `UPLOAD_MAX_MB`, `UPLOADS_PER_DAY` | size of a file (10 by default), number of files per account and per day (50 by default) |
+| `UPLOAD_EXTENSIONS` | extensions accepted on this site, separated by commas. By default all those `upload.php` can check |
 | `API_ORIGINS` | pages allowed from another host name, separated by commas |
 | `API_ENV` | `test` to see the details of errors. Never online |
 | `QUOTA_ACCOUNT`, `QUOTA_VISITOR` | seconds of processing per hour and per API (60 by default) |
 | `REFUSAL_PAUSE` | milliseconds to wait before a refusal (100 by default) |
 
 You need Apache with `mod_rewrite` and `mod_env`, and the PHP modules `mysqli`, `mbstring` and `sodium`. If PHP runs apart from Apache (PHP-FPM), add `CGIPassAuth On` to the configuration of the site, otherwise Apache does not pass on the login token. `example/index.html` shows a complete page: list, login and form.
+
+To receive files, run `php lib/setup.php files`, let the web server write in this folder, and give both addresses to the page: `const FILES = {upload: 'lib/upload.php', folder: 'files'};`. This needs the PHP modules `gd`, `exif`, `fileinfo` and `zip`. PHP refuses files above 2 MB by default: raise `upload_max_filesize` and `post_max_size`. Only accounts can send files. Each file gets a random name, its content is checked, and photos are written again, which removes the place where they were taken. **Anyone who has the address of a file can open it**: do not store secret documents this way.
 
 Sign-up needs the `signups` table of `example/club.sql`, and PHP must be able to send e-mails with `mail()`. `example/signup.html` shows the page. The link works once, for 24 hours. The answer is the same when the address already has an account: only its owner learns it, by e-mail. Also close direct adding in `citizens` and editing of the address, as in `cfg/site.example.jsonc`.
 
@@ -122,7 +128,14 @@ Rights are set in the SQL comments, between square brackets.
 | `[READONLY]` | edited only by an administrator |
 | `[PERMANENT]` | never changes once added |
 | `[EVOLUTIVE]` | a link (`..._uuid`) that may change, otherwise it is permanent |
-| `[MULTILNG]` | text in several languages, in JSON |
+| `[MULTILNG]` | text in several languages, in JSON: the form shows one box per language of `languages`, in `cfg/site.jsonc` |
+| `[PAST]`, `[FUTURE]` | a date that must be past, or to come, today included |
+| `[EMAIL]`, `[PHONE]`, `[URL]`, `[DOMAIN]`, `[DIGITS]`, `[COLOR]` | what the text holds: the form shows the right control and explains mistakes. The check itself is the `CHECK` of the field |
+| `[MONEY]` | an amount. Its currency is in the field of the same name followed by `_currency`, marked `[CURRENCY]`: `price` and `price_currency` |
+| `[CODE_HTML]`, `[CODE_JSON]`, `[CODE_CSS]`... | code, always shown as text and never run |
+| `[FILE]` | the name of a file received by `lib/upload.php` |
+
+In the editor, choose what the field holds (an e-mail address, a phone number, an amount, a photo...): the MySQL type, the `CHECK` and these words are filled in for you. For a text in several languages, it also shows how many letters fit in each one.
 
 Separate several words with a bar: `[PUBLIC|MULTILNG]`.
 
@@ -130,8 +143,8 @@ Some names are fixed: every table has the fields `uuid`, `created`, `created_by`
 
 The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in the API, and in the forms of the page, which explain each mistake before anything is sent. Two kinds of `CHECK` are understood:
 
-- the limits of a number: ``CHECK (`places` >= 1 AND `places` <= 100)`` or `BETWEEN`;
-- the format of a text, as a regular expression: ``CHECK (`email` REGEXP '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')``. The editor offers the usual ones: e-mail, phone, web address. Like MySQL, it ignores capitals, unless you write ``REGEXP_LIKE(`code`, '^[A-Z]{2}$', 'c')``.
+- the limits of a number or a date: ``CHECK (`places` >= 1 AND `places` <= 100)``, ``CHECK (`day` >= '2026-01-01')`` or `BETWEEN`;
+- the format of a text, as a regular expression: ``CHECK (`email` REGEXP '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')``. Like MySQL, it ignores capitals, unless you write ``REGEXP_LIKE(`code`, '^[A-Z]{2}$', 'c')``.
 
 MySQL still applies the others when it saves the record, and the API then answers `value_refused`.
 
@@ -160,6 +173,7 @@ A line starting with `// ON HOLD` leaves the fragment out. If a fragment has a s
 ## What is still missing
 
 - Resetting a forgotten password, and changing the e-mail address with a check.
+- Deleting the files that no record uses any more.
 - Choosing the name of the accounts table, always `citizens` today.
 - Changing a database that already holds records, from the drawn schema.
 

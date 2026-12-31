@@ -1,6 +1,7 @@
 <?php
 // PREPARE THE APIS, on the command line only
 //   php lib/setup.php keys                          makes a pair of keys for the tokens
+//   php lib/setup.php files                         creates the folder of the files received by lib/upload.php
 //   php lib/setup.php passwd                        asks for a password and prints its hash, to put in citizens.passwd
 if (PHP_SAPI != 'cli') { http_response_code(404); exit; }
 
@@ -14,5 +15,26 @@ switch ($argv[1] ?? '') {
 		fwrite(STDERR, "Password : ");
 		echo password_hash(rtrim(fgets(STDIN), "\r\n"), PASSWORD_BCRYPT)."\n";
 		break;
-	default : echo "php lib/setup.php keys | passwd\n";
+	case 'files' :
+		$folder = getenv('UPLOAD_DIR') ?: dirname(__DIR__).'/files';
+		if (!is_dir($folder)) mkdir($folder, 0755, true);
+		// Only the names chosen by upload.php are served, and nothing can run there
+		file_put_contents($folder.'/.htaccess', <<<'EOD'
+			Options -Indexes -ExecCGI
+			SetHandler None
+			<IfModule mod_php.c>
+			  php_flag engine off
+			</IfModule>
+			Require all denied
+			<FilesMatch "^[0-9a-f]{32}\.(jpg|png|webp|pdf|txt|csv|zip|docx|xlsx|pptx|odt|ods|odp|mp3|mp4)$">
+			  Require all granted
+			</FilesMatch>
+			<IfModule mod_headers.c>
+			  Header set X-Content-Type-Options nosniff
+			</IfModule>
+
+			EOD);
+		echo "Folder ready: ".realpath($folder)."\nThe web server must be able to write in it, for example: sudo chown www-data ".realpath($folder)."\n";
+		break;
+	default : echo "php lib/setup.php keys | files | passwd\n";
 }

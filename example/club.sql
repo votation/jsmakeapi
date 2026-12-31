@@ -7,7 +7,7 @@ CREATE DATABASE `club` DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `club`.`citizens` (
   `uuid` char(36) NOT NULL COMMENT 'Universal unique identifier',
   `username` varchar(50) NOT NULL COMMENT '[PUBLIC] Displayed name',
-  `email` varchar(100) NOT NULL COMMENT 'E-mail address',
+  `email` varchar(100) NOT NULL COMMENT '[EMAIL] E-mail address',
   `passwd` varchar(64) NOT NULL COMMENT '[SECRET] Password',
   `disabled` datetime DEFAULT NULL COMMENT 'Account paused',
   `updated` datetime DEFAULT NULL COMMENT 'Date of last update',
@@ -38,6 +38,9 @@ CREATE TABLE `club`.`outings` (
   `day` date NOT NULL COMMENT 'Day of the outing',
   `level` enum('EASY','MEDIUM','HARD') DEFAULT 'EASY' NOT NULL COMMENT 'Difficulty',
   `places` int DEFAULT 10 NOT NULL COMMENT 'Number of places',
+  `price` decimal(8,2) DEFAULT NULL COMMENT '[MONEY] Price per person',
+  `price_currency` char(3) DEFAULT 'EUR' NOT NULL COMMENT '[CURRENCY] Currency of price',
+  `photo` varchar(40) DEFAULT NULL COMMENT '[FILE] Photo of the place',
   `published` datetime DEFAULT NULL COMMENT 'Date of publication',
   `updated` datetime DEFAULT NULL COMMENT 'Date of last update',
   `updated_by` char(36) DEFAULT NULL COMMENT 'Last account that edited the record',
@@ -46,7 +49,10 @@ CREATE TABLE `club`.`outings` (
   PRIMARY KEY (`uuid`),
   FOREIGN KEY (`citizen_uuid`) REFERENCES `club`.`citizens` (`uuid`),
   FOREIGN KEY (`category_uuid`) REFERENCES `club`.`categories` (`uuid`),
-  CHECK (`places` >= 1 AND `places` <= 100)
+  CHECK (`places` >= 1 AND `places` <= 100),
+  CHECK (`price` >= 0),
+  CHECK (REGEXP_LIKE(`price_currency`, '^[A-Z]{3}$', 'c')),
+  CHECK (`photo` REGEXP '^[0-9a-f]{32}\\.(jpg|png|webp)$')
 ) COMMENT '[PUBLISHED] The proposed outings';
 
 -- The administrators: one table_xxx field per table. 1 = read, 2 = add, 3 = edit, 4 = delete

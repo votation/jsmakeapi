@@ -12,6 +12,8 @@
 
 	// Language of the comments of your SQL fields: they become the texts to translate
 	"language": "en",
+	// Languages of the site: a text in several languages has one value for each. Keep them on one line
+	"languages": ["en", "fr"],
 
 	// Presentation in openapi.json
 	"api_info": {"title": "API {base}", "description": "API of the club, fictitious example", "email": "contact@example.org"},

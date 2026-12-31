@@ -2,7 +2,7 @@
 // Short, readable functions: this file is public and its users must be able to check it. Do not minify.
 
 // THE TOP OF THE FILE. The example names a database, a table and a field
-function jsHeader(library, [base, table, field]) {
+function jsHeader(library, [base, table, field], languages) {
 	return `// File written by jsmakeapi: do not edit it by hand
 
 // ADDRESS OF THE APIS: API_BASE comes from the page, see lib/common.js. This file is the same in test and in production.
@@ -13,6 +13,9 @@ function apiUrl(server) {
 function adminLevel(table) {
 	return readToken()['roles']?.['administrator']?.[table] || 0;
 }
+
+// LANGUAGES OF THE SITE: a text in several languages has one value for each. See languages in cfg/site.jsonc
+const LANGUAGES = ${phpJson(languages)};
 
 // HOW TO READ THIS FILE
 // It repeats the same short functions for each table. All the work is in ${library}:
@@ -30,6 +33,8 @@ function jsField(info, suggestion) {
 	if (suggestion) field.REFERENCE = suggestion;
 	if (field.ENUM) field.ENUM = enumValues(field).join('|');
 	if (SQLTYPE.endsWith('text')) field.BYTES = 1; // LENGTH is in bytes, not in characters
+	const decimals = SQLTYPE.match(/^decimal\(\d+,(\d+)\)/);
+	if (decimals) field.DECIMALS = Number(decimals[1]);
 	return phpJson(field);
 }
 

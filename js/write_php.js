@@ -20,7 +20,7 @@ function phpPattern(info) {
 }
 
 function needsBraces(info) {
-	return [info.ENUM, info.LENGTH, info.PATTERN, info.CONSTRAINT, info.TEST, info.REFERENCE].filter(Boolean).length > 1;
+	return [info.ENUM, info.LENGTH, info.PATTERN, info.CONSTRAINT, info.PAST, info.FUTURE, info.TEST, info.REFERENCE].filter(Boolean).length > 1;
 }
 
 // A NOT NULL field can be missing (it keeps its value, or takes the default one), but null is refused
@@ -163,6 +163,10 @@ function phpPost(t) {
 		// Check the limits of numeric values
 		if (info.CONSTRAINT)
 			php += `\t\tif (!${info.CONSTRAINT.replaceAll(`\`${field}\``, `$${one}['${field}']`)})\n\t\t\thttp_reply(400, '${t.translate(`${table}_${field}_outofrange`)}');\n`;
+
+		// Check the period, for a date marked PAST or FUTURE
+		for (const period of ['past', 'future'])
+			if (info[period.toUpperCase()]) php += `\t\tif (!is_${period}($${one}['${field}'])) http_reply(400, '${t.translate(`${table}_${field}_must_be_${period}`)}');\n`;
 
 		// Check the reference to the other table
 		if (info.REFERENCE) php += `\t\tif (!is_reference('${info.REFERENCE.replaceAll(`${base}.`, '')}', $${one}['${field}'])) http_reply(400, '${t.translate(`invalid_reference_${table}_${field}`)}');\n`;
@@ -311,6 +315,10 @@ function phpPut(t) {
 		// Check the limits of numeric values
 		if (info.CONSTRAINT)
 			php += `\t\tif (!${info.CONSTRAINT.replaceAll(`\`${field}\``, `$${one}['${field}']`)})\n\t\t\thttp_reply(400, '${t.translate(`${table}_${field}_outofrange`)}');\n`;
+
+		// Check the period, for a date marked PAST or FUTURE
+		for (const period of ['past', 'future'])
+			if (info[period.toUpperCase()]) php += `\t\tif (!is_${period}($${one}['${field}'])) http_reply(400, '${t.translate(`${table}_${field}_must_be_${period}`)}');\n`;
 
 		// Check the reference to the other table (uuids do not change, unless EVOLUTIVE: see above)
 		if (info.REFERENCE) php += `\t\tif (!is_reference('${info.REFERENCE.replaceAll(`${base}.`, '')}', $${one}['${field}'])) http_reply(400, '${t.translate(`invalid_reference_${table}_${field}`)}');\n`;

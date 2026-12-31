@@ -84,13 +84,16 @@ function check_quota(string $citizen_uuid) {
 function is_uuid($value) { return (is_string($value) && preg_match('/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}\z/i', $value)) ? $value : false; }
 function is_decimal($value) { return is_numeric($value) ? $value : false; }
 function is_boolean($value) { return is_scalar($value) ? filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null; }
-function is_json($value) { return is_string($value) ? json_decode($value, true, 5) : null; }
+function is_json($value) { return is_string($value) ? json_decode($value, true, 64) : null; }
 function is_date($value) { return is_real_date($value, 'Y-m-d'); }
 function is_datetime($value) { return is_real_date($value, 'Y-m-d H:i:s'); }
 function is_real_date($value, string $format) { // also refuses February 31
 	$date = is_string($value) ? DateTime::createFromFormat($format, $value) : false;
 	return ($date && ($date->format($format) === $value)) ? $value : false;
 }
+// A date in the past or in the future, today included. The page writes the time of its visitor, up to 14 hours ahead of UTC and 12 behind: the page checks more precisely
+function is_past(string $value): bool { return $value <= gmdate((strlen($value) == 10) ? 'Y-m-d' : 'Y-m-d H:i:s', time() + 14 * 3600); }
+function is_future(string $value): bool { return $value >= gmdate((strlen($value) == 10) ? 'Y-m-d' : 'Y-m-d H:i:s', time() - 12 * 3600); }
 // Does the record pointed to exist? $reference = table.field or database.table.field, written by the generator
 function is_reference(string $reference, $value): bool {
 	$path = explode('.', $reference);
