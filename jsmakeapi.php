@@ -463,11 +463,14 @@ foreach ($_DATABASES as $_B)
 
 			$columns = $mysqli->query("SHOW FULL COLUMNS FROM `".$_T."`");
 			while ($column=mysqli_fetch_assoc($columns))
-			if (in_array($column['Field'], array('created', 'updated')))
+			if (in_array($column['Field'], array('created', 'updated', 'created_by', 'updated_by')))
 			{
+				// Filled by the API, but they can be secret, and the dates can be public
+				if (preg_match('/^\[[A-Z|]*SECRET/', $column['Comment'])) $SQL[$_B][$_T]['SECRETS'][] = $column['Field'];
+				if (str_ends_with($column['Field'], '_by')) continue;
 				if (preg_match('/^\[[A-Z|]*PUBLIC/', $column['Comment'])) $SQL[$_B][$_T]['PUBLICS'][] = $column['Field'];
 			}
-			else if (!in_array($column['Field'], array('uuid', 'created_by', 'updated_by')))
+			else if ($column['Field'] != 'uuid')
 			{
 				// Find the check to make when the field is passed as a parameter
 				if ($column['Type'] == 'date') $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'date';

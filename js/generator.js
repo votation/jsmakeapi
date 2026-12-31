@@ -67,9 +67,12 @@ function describeTable(base, table, externals) {
 	for (const column of table.columns.values())
 	{
 		const {name, type, comment} = column;
-		if (['uuid', 'created_by', 'updated_by'].includes(name)) continue;
-		if (['created', 'updated'].includes(name))
+		if (name == 'uuid') continue;
+		if (['created', 'updated', 'created_by', 'updated_by'].includes(name))
 		{
+			// Filled by the API, but they can be secret, and the dates can be public
+			if (/^\[[A-Z|]*SECRET/.test(comment)) (schema.SECRETS ??= []).push(name);
+			if (name.endsWith('_by')) continue;
 			if (/^\[[A-Z|]*PUBLIC/.test(comment)) (schema.PUBLICS ??= []).push(name);
 			continue;
 		}
