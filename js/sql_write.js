@@ -15,13 +15,18 @@ function sqlColumnText(column) {
 		column.comment ? `COMMENT ${sqlQuote(column.comment)}` : ''].filter(Boolean).join(' ');
 }
 
+// regexp_like() does not exist in MariaDB, REGEXP does. (?-i) at the start of the expression, understood by both, means that capitals count
+function sqlCheckText(check) {
+	return check.replace(/regexp_like\((`\w+`),_utf8mb4'((?:[^'\\]|\\.|'')*)'(,_utf8mb4'c')?\)/gs, (all, field, pattern, exactCase) => `(${field} REGEXP '${exactCase ? '(?-i)' : ''}${pattern}')`);
+}
+
 function sqlTableText(table) {
 	const names = fields => fields.map(field => `\`${field}\``).join(', ');
 	const lines = [
 		...[...table.columns.values()].map(sqlColumnText),
 		...(table.primary.length ? [`PRIMARY KEY (${names(table.primary)})`] : []),
 		...table.keys.map(key => `${key.kind} ${key.name ? `\`${key.name}\` ` : ''}(${key.fields.join(', ')})`),
-		...table.checks.map(check => `CHECK (${check})`)];
+		...table.checks.map(check => `CHECK (${sqlCheckText(check)})`)];
 	return `CREATE TABLE \`${table.base}\`.\`${table.name}\` (\n  ${lines.join(',\n  ')}\n)${table.options ? ` ${table.options}` : ''}${table.comment ? ` COMMENT ${sqlQuote(table.comment)}` : ''};\n`;
 }
 

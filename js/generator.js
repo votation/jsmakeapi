@@ -36,7 +36,12 @@ function enumValues(info) {
 function readCheck(field, check) {
 	const name = `\`${field}\``;
 	const expression = check.match(/^regexp_like\((`\w+`),_utf8mb4'((?:[^'\\]|\\.|'')*)'(?:,_utf8mb4'(\w+)')?\)$/s);
-	if (expression) return (expression[1] == name) ? {pattern: sqlString(expression[2], "'"), exactCase: expression[3] == 'c'} : {};
+	if (expression)
+	{
+		if (expression[1] != name) return {};
+		const pattern = sqlString(expression[2], "'");
+		return {pattern: pattern.replace(/^\(\?-i\)/, ''), exactCase: (expression[3] == 'c') || pattern.startsWith('(?-i)')}; // two ways to say that capitals count
+	}
 	const value = "(-?[\\d.]+|-\\([\\d.]+\\)|'[\\d :-]+')";
 	const day = /_utf8mb4('\d{4}-\d\d-\d\d( \d\d:\d\d:\d\d)?')/g;
 	const limits = check.replace(day, '$1').replace(new RegExp(`\\((\`\\w+\`) between ${value} and ${value}\\)`, 'g'), '(($1 >= $2) and ($1 <= $3))');

@@ -22,6 +22,7 @@ textarea { width: 100%; tab-size: 4; padding: 8px; border: 1px solid #8a887f; bo
 .warning { color: #a3161b; margin: 4px 0; }
 .success { color: #006c10; margin: 4px 0; }
 #overview { overflow-x: auto; }
+#next { max-width: 900px; margin: 16px 0; padding: 4px 16px; border-left: 4px solid #84b9f3; background-color: #f1f7fe; }
 #files details { border-bottom: 1px solid #dddbd2; padding: 4px 0; }
 #files summary { cursor: pointer; }
 #files pre { max-height: 400px; overflow: auto; background-color: #f4f3ee; padding: 8px; tab-size: 4; }

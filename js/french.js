@@ -155,6 +155,12 @@ DICTIONARIES.fr = {
 	'API {1} not written, fix this first: {2}': "API {1} non écrite, corrigez d'abord ceci : {2}",
 	'{1}: invalid JSON ({2})': '{1} : JSON incorrect ({2})',
 
+	'And then?': 'Et ensuite ?',
+	'<b>Put it online.</b> You need a server with Apache, PHP 8 and MySQL or MariaDB. If you do not want to look after it yourself, choose a managed server, for example at <a href="https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server" target="_blank" rel="noopener noreferrer">Infomaniak</a>.':
+		"<b>Mettez-la en ligne.</b> Il vous faut un serveur avec Apache, PHP 8 et MySQL ou MariaDB. Si vous ne voulez pas l'administrer vous-même, choisissez un serveur managé, par exemple chez <a href=\"https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server\" target=\"_blank\" rel=\"noopener noreferrer\">Infomaniak</a>.",
+	'<b>Make a beautiful site.</b> Give <code>lib/generated.js</code>, <code>lib/common.js</code> and <code>example/index.html</code> to <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, and describe the pages you want. These files then leave your computer: they contain the names of your tables and fields, but no data and no password.':
+		'<b>Faites un beau site.</b> Donnez <code>lib/generated.js</code>, <code>lib/common.js</code> et <code>example/index.html</code> à <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, et décrivez les pages voulues. Ces fichiers quittent alors votre ordinateur : ils contiennent les noms de vos tables et de vos champs, mais aucune donnée ni mot de passe.',
+
 	// The overview of the methods
 	'Overview: {1} server(s), {2} table(s). Code blocks: {3} integrated, {4} on hold, {5} with errors': "Vue d'ensemble : {1} serveur(s), {2} table(s). Blocs de code : {3} intégrés, {4} en attente, {5} avec une erreur",
 	'Find a table': 'Chercher une table',

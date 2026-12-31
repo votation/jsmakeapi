@@ -224,7 +224,9 @@ function readcheck(string $field, string $check): array {
 	if (preg_match('/^regexp_like\((`\w+`),_utf8mb4\'((?:[^\'\\\\]|\\\\.|\'\')*)\'(?:,_utf8mb4\'(\w+)\')?\)$/s', $expression, $found))
 	{
 		if ($found[1] != $name) return array();
-		return array('PATTERN' => stripslashes($found[2])) + ((($found[3] ?? '') == 'c') ? array('EXACT_CASE' => 1) : array());
+		$pattern = stripslashes($found[2]);
+		$exact_case = (($found[3] ?? '') == 'c') || str_starts_with($pattern, '(?-i)'); // two ways to say that capitals count
+		return array('PATTERN' => preg_replace('/^\(\?-i\)/', '', $pattern)) + ($exact_case ? array('EXACT_CASE' => 1) : array());
 	}
 	$value = "(-?[\\d.]+|-\\([\\d.]+\\)|'[\\d :-]+')";
 	$day = "/_utf8mb4('\\d{4}-\\d\\d-\\d\\d( \\d\\d:\\d\\d:\\d\\d)?')/";

@@ -66,7 +66,7 @@ MYSQL_PASSWD=... php jsmakeapi.php FILES > page.html
 
 `FILES` is the first run: it also creates the empty files of `codecustom/`, and `index.html` and `init_api.php` in the folder of each API. After that, without `FILES`, only the generated files are rewritten.
 
-MySQL 8 is required. MariaDB gives other names to `CHECK` constraints, and some checks would silently disappear.
+This version of the generator needs MySQL 8: MariaDB gives other names to `CHECK` constraints, and some checks would silently disappear.
 
 `cfg/site.jsonc` holds the settings of the site: databases, folders, language of the SQL comments, reserved fields, tables open to visitors. Every rule is explained in `cfg/site.example.jsonc`, and both versions read the same file.
 
@@ -102,7 +102,7 @@ Copy the `lib/` folder of this repository into the site, next to the folder of t
 | `QUOTA_ACCOUNT`, `QUOTA_VISITOR` | seconds of processing per hour and per API (60 by default) |
 | `REFUSAL_PAUSE` | milliseconds to wait before a refusal (100 by default) |
 
-You need Apache with `mod_rewrite` and `mod_env`, and the PHP modules `mysqli`, `mbstring` and `sodium`. If PHP runs apart from Apache (PHP-FPM), add `CGIPassAuth On` to the configuration of the site, otherwise Apache does not pass on the login token. `example/index.html` shows a complete page: list, login and form.
+The generated API works with MySQL 8 and with MariaDB (tested with 10.11), which many hosting companies install by default. With MariaDB, avoid accented letters in the regular expression of a `CHECK`: values may be refused. You need Apache with `mod_rewrite` and `mod_env`, and the PHP modules `mysqli`, `mbstring` and `sodium`. If PHP runs apart from Apache (PHP-FPM), add `CGIPassAuth On` to the configuration of the site, otherwise Apache does not pass on the login token. `example/index.html` shows a complete page: list, login and form.
 
 To receive files, run `php lib/setup.php files`, let the web server write in this folder, and give both addresses to the page: `const FILES = {upload: 'lib/upload.php', folder: 'files'};`. This needs the PHP modules `gd`, `exif`, `fileinfo` and `zip`. PHP refuses files above 2 MB by default: raise `upload_max_filesize` and `post_max_size`. Only accounts can send files. Each file gets a random name, its content is checked, and photos are written again, which removes the place where they were taken. **Anyone who has the address of a file can open it**: do not store secret documents this way.
 
@@ -146,7 +146,7 @@ Some names are fixed: every table has the fields `uuid`, `created`, `created_by`
 The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in the API, and in the forms of the page, which explain each mistake before anything is sent. Two kinds of `CHECK` are understood:
 
 - the limits of a number or a date: ``CHECK (`places` >= 1 AND `places` <= 100)``, ``CHECK (`day` >= '2026-01-01')`` or `BETWEEN`;
-- the format of a text, as a regular expression: ``CHECK (`email` REGEXP '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')``. Like MySQL, it ignores capitals, unless you write ``REGEXP_LIKE(`code`, '^[A-Z]{2}$', 'c')``.
+- the format of a text, as a regular expression: ``CHECK (`email` REGEXP '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')``. Like MySQL, it ignores capitals, unless the expression starts with `(?-i)`: ``CHECK (`code` REGEXP '(?-i)^[A-Z]{2}$')``.
 
 MySQL still applies the others when it saves the record, and the API then answers `value_refused`.
 

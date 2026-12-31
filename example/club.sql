@@ -51,7 +51,7 @@ CREATE TABLE `club`.`outings` (
   FOREIGN KEY (`category_uuid`) REFERENCES `club`.`categories` (`uuid`),
   CHECK (`places` >= 1 AND `places` <= 100),
   CHECK (`price` >= 0),
-  CHECK (REGEXP_LIKE(`price_currency`, '^[A-Z]{3}$', 'c')),
+  CHECK (`price_currency` REGEXP '(?-i)^[A-Z]{3}$'),
   CHECK (`photo` REGEXP '^[0-9a-f]{32}\\.(jpg|png|webp)$')
 ) COMMENT '[PUBLISHED] The proposed outings';
 
