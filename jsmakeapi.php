@@ -268,6 +268,12 @@ function filterFieldInfo($_B, $_T, $field, $_field_info) { // Lighten the inform
 	if (isset($_field_info['ENUM'])) $_field_info['ENUM'] = implode("|", enumValues($_field_info));
 	if (str_ends_with($_field_info['SQLTYPE'], 'text')) $_field_info['BYTES'] = 1; // LENGTH is in bytes, not in characters
 	if (preg_match('/^decimal\(\d+,(\d+)\)/', $_field_info['SQLTYPE'], $found)) $_field_info['DECIMALS'] = (int)$found[1];
+	// The smallest and the largest number. Nothing is written for int, the usual type. JavaScript is exact up to 9007199254740991 only: bigint stops there
+	if (preg_match('/^(tiny|small|medium|big)?int( unsigned)?$/', $_field_info['SQLTYPE'], $found) && ($found[0] != 'int'))
+	{
+		$highest = array('tiny' => 127, 'small' => 32767, 'medium' => 8388607, '' => 2147483647, 'big' => 9007199254740991)[$found[1] ?? ''];
+		$_field_info['RANGE'] = isset($found[2]) ? '0|'.(($found[1] == 'big') ? $highest : 2 * $highest + 1) : (-$highest - (($found[1] == 'big') ? 0 : 1)).'|'.$highest;
+	}
 	unset($_field_info['COMMENT']);
 	unset($_field_info['SQLTYPE']);
 	return json_encode($_field_info);
@@ -466,7 +472,7 @@ foreach ($_DATABASES as $_B)
 				if ($column['Type'] == 'date') $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'date';
 				if ($column['Type'] == 'datetime') $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'datetime';
 				else if ($column['Type'] == 'tinyint(1)') $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'boolean';
-				else if ($column['Type'] == 'int') $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'int';
+				else if (preg_match('/^(tiny|small|medium|big)?int( unsigned)?$/', $column['Type'])) $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'int';
 				else if (strpos($column['Field'], 'uuid') || ($column['Type'] == 'char(36)')) $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'uuid';
 				else if (substr($column['Type'], 0, 8) == "decimal(") $SQL[$_B][$_T]['FIELDS'][$column['Field']]['TEST'] = 'decimal';
 				

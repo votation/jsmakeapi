@@ -651,7 +651,7 @@ function checkMessage(reason, limit = '') {
 // The check of each type, named by TEST in generated.js
 const CHECK_TYPES = {
 	uuid: value => /^[a-f\\d]{8}(-[a-f\\d]{4}){3}-[a-f\\d]{12}$/i.test(value),
-	int: value => Number.isInteger(value) && (value >= -2147483648) && (value <= 2147483647),
+	int: value => Number.isSafeInteger(value),
 	decimal: value => /^[+-]?(\\d+\\.?\\d*|\\.\\d+)(e[+-]?\\d+)?$/i.test(value),
 	boolean: value => [0, 1, '0', '1', true, false].includes(value),
 	date: value => /^\\d{4}-\\d\\d-\\d\\d$/.test(value) && isRealDate(value),
@@ -672,6 +672,12 @@ function checkField(info, value) {
 	if (length > info.LENGTH) return checkMessage(info.BYTES ? 'bytes' : 'length', info.LENGTH);
 	if (info.PATTERN && !matches(info, value)) return findText(info.TRANSLATION + '.format') ?? checkMessage(['EMAIL', 'PHONE', 'URL', 'DOMAIN', 'DIGITS', 'COLOR'].find(word => info[word])?.toLowerCase() ?? 'format');
 	if (info.TEST && !CHECK_TYPES[info.TEST](value)) return checkMessage(info.TEST);
+	if (info.TEST == 'int')
+	{
+		const [lowest, highest] = (info.RANGE ?? '-2147483648|2147483647').split('|').map(Number); // what the MySQL type can hold
+		if (value < lowest) return checkMessage('>=', lowest);
+		if (value > highest) return checkMessage('<=', highest);
+	}
 	if (String(value).split('.')[1]?.length > info.DECIMALS) return checkMessage('decimals', info.DECIMALS); // MySQL would round it
 	if (info.PAST && (value > now(value.length))) return checkMessage('past');
 	if (info.FUTURE && (value < now(value.length))) return checkMessage('future');

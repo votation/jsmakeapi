@@ -81,7 +81,7 @@ function describeTable(base, table, externals) {
 		if (type == 'date') info.TEST = 'date';
 		if (type == 'datetime') info.TEST = 'datetime';
 		else if (type == 'tinyint(1)') info.TEST = 'boolean';
-		else if (type == 'int') info.TEST = 'int';
+		else if (/^(tiny|small|medium|big)?int( unsigned)?$/.test(type)) info.TEST = 'int';
 		else if (isUuid || (type == 'char(36)')) info.TEST = 'uuid';
 		else if (type.startsWith('decimal(')) info.TEST = 'decimal';
 		if (table.checks.includes(`json_valid(\`${name}\`)`)) info.TEST = 'json';

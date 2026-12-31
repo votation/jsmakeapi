@@ -35,6 +35,13 @@ function jsField(info, suggestion) {
 	if (SQLTYPE.endsWith('text')) field.BYTES = 1; // LENGTH is in bytes, not in characters
 	const decimals = SQLTYPE.match(/^decimal\(\d+,(\d+)\)/);
 	if (decimals) field.DECIMALS = Number(decimals[1]);
+	// The smallest and the largest number. Nothing is written for int, the usual type. JavaScript is exact up to 9007199254740991 only: bigint stops there
+	const [whole, size = '', unsigned] = SQLTYPE.match(/^(tiny|small|medium|big)?int( unsigned)?$/) ?? [];
+	if (whole && (whole != 'int'))
+	{
+		const highest = {tiny: 127, small: 32767, medium: 8388607, '': 2147483647, big: 9007199254740991}[size];
+		field.RANGE = unsigned ? `0|${(size == 'big') ? highest : 2 * highest + 1}` : `${-highest - ((size == 'big') ? 0 : 1)}|${highest}`;
+	}
 	return phpJson(field);
 }
 
