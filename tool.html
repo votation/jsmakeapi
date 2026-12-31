@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<!-- icon.svg, written here as text: nothing is loaded -->
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIj48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImdhaSIgY3g9Ii40MiIgY3k9Ii4zOCIgcj0iLjYyIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9Ii42MiIgc3RvcC1jb2xvcj0iI2YxZjhmZiIvPjxzdG9wIG9mZnNldD0iLjg0IiBzdG9wLWNvbG9yPSIjZDVlYWZkIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZDljOWY3Ii8+PC9yYWRpYWxHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InJhaSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzZmYzNmNSIvPjxzdG9wIG9mZnNldD0iLjQiIHN0b3AtY29sb3I9IiNhOTlhZjAiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjZjNhNmNmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNzZkOGMzIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGNpcmNsZSBjeD0iNjAiIGN5PSI2MCIgcj0iNTQiIGZpbGw9InVybCgjZ2FpKSIgc3Ryb2tlPSJ1cmwoI3JhaSkiIHN0cm9rZS13aWR0aD0iOCIvPjxwYXRoIGQ9Ik0xNy44Nzk5OTk5OTk5OTk5OTUgNDguMTIgQTQzLjc0IDQzLjc0IDAgMCAxIDQzLjggMTkuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEzLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDYwIDYwKSBzY2FsZSgyLjcpIiBkPSJNLTQgLTExIEMtMTAgLTExIC02IC0yIC0xMS41IDAgQy02IDIgLTEwIDExIC00IDExIE00IC0xMSBDMTAgLTExIDYgLTIgMTEuNSAwIEM2IDIgMTAgMTEgNCAxMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGY4YTY3IiBzdHJva2Utd2lkdGg9IjQuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==">
+	<title>jsmakeapi: make your API in a minute</title>
+	<meta name="description" content="Make your multi-server API in a minute. Free and private. Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages.">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<!--
+		THE GUARANTEE: this line forbids the browser to send or load anything from this page.
+		Only the files of this folder can be read (script-src and style-src 'self'). No address is open for
+		sending (connect-src, form-action). The only image is the icon, written in this page (img-src data:). To be completely sure: open the page, then go offline.
+	-->
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; img-src data:">
+	<link rel="stylesheet" href="js/page.css">
+	<link rel="stylesheet" href="js/designer.css">
+	<link rel="stylesheet" href="js/overview.css">
+</head>
+<body>
+	<header>
+		<p id="languages">
+			<button data-language="en" lang="en"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#012169" d="M0 0h60v36H0z"/><path stroke="#fff" stroke-width="7" d="M0 0l60 36M60 0L0 36"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 36M60 0L0 36"/><path stroke="#fff" stroke-width="11" d="M30 0v36M0 18h60"/><path stroke="#c8102e" stroke-width="7" d="M30 0v36M0 18h60"/></svg> English</button>
+			<button data-language="fr" lang="fr"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#fff" d="M0 0h60v36H0z"/><path fill="#0055a4" d="M0 0h20v36H0z"/><path fill="#ef4135" d="M40 0h20v36H40z"/></svg> Français</button>
+		</p>
+		<!-- The same drawing as logo.svg, written here because the guarantee above forbids to load images -->
+		<svg id="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><radialGradient id="ga" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#fff"/><stop offset=".62" stop-color="#f1f8ff"/><stop offset=".84" stop-color="#d5eafd"/><stop offset="1" stop-color="#d9c9f7"/></radialGradient><linearGradient id="ra" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fc3f5"/><stop offset=".4" stop-color="#a99af0"/><stop offset=".7" stop-color="#f3a6cf"/><stop offset="1" stop-color="#76d8c3"/></linearGradient></defs><circle cx="60" cy="60" r="56" fill="url(#ga)" stroke="url(#ra)" stroke-width="3"/><path d="M16.32 47.68 A45.36 45.36 0 0 1 43.2 18" fill="none" stroke="#fff" stroke-width="5.1" stroke-linecap="round"/><path transform="translate(42 34) scale(0.92)" d="M-3 -9 L-12 0 L-3 9 M2 -5.5 C2 -11 11.5 -11 11.5 -5.5 C11.5 -1 6.7 -1 6.7 3.5 M6.7 9 v.01" fill="none" stroke="#7a4fc4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(80 34) scale(0.92)" d="M-12 6 C-9 -9 5 -10 11 2 M12 -7 L11 2 L2.5 0.5" fill="none" stroke="#1f78d1" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(32 63) scale(0.92)" d="M-4 -11 C-10 -11 -6 -2 -11.5 0 C-6 2 -10 11 -4 11 M4 -11 C10 -11 6 -2 11.5 0 C6 2 10 11 4 11" fill="none" stroke="#0f8a67" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(88 63) scale(0.92)" d="M-3 -9 V4 C-3 10.5 -11 10.5 -11.5 4.5 M10.5 -6 C9 -10.5 2 -10 2 -5 C2 0 11 -1 11 4.5 C11 10.5 3 10.5 1.5 6" fill="none" stroke="#c26a00" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(60 87) scale(1.15)" d="M-8 -2 V2 M-4 -6 V6 M0 -10 V10 M4 -5 V5 M8 -2 V2" fill="none" stroke="#d6336c" stroke-width="2.8" stroke-linecap="round"/></svg>
+		<h1>jsmakeapi</h1>
+		<p data-t><b>Make your multi-server API in a minute. Free and private.</b><br>
+			Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages. Your schema never leaves your browser, everything is stored in its local storage.
+			<a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Source code on GitHub</a></p>
+		<p class="note"><label>Project title <input type="text" id="title" placeholder="jsmakeapi" maxlength="100"></label> <span id="storage"></span> <button id="forget" hidden>Forget this project</button></p>
+		<p id="code_reminder" hidden></p>
+		<nav>
+			<button data-tab="open" class="current">1. Open</button>
+			<button data-tab="design">2. Draw</button>
+			<button data-tab="generate">3. Generate</button>
+		</nav>
+	</header>
+
+	<section id="open">
+		<h2>Choose the structure</h2>
+		<p>
+			<label class="button">A project folder <input type="file" id="open_folder" webkitdirectory multiple></label>
+			<label class="button">Some .sql files <input type="file" id="open_files" accept=".sql" multiple></label>
+			<button id="open_example">The club example</button>
+			<button id="open_empty">An empty database</button>
+		</p>
+		<p class="note" data-t>The browser may ask whether to “upload” the files: they stay in this page, on your computer.
+			In a folder, only these files are read: <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>,
+			<code>cfg/openapi_responses.json</code>, <code>codecustom/*.php</code> and <code>lib/lang/*.js</code>.</p>
+		<div id="open_list"></div>
+	</section>
+
+	<section id="design" hidden>
+		<div class="toolbar">
+			<label>Server <select id="designer_base"></select></label>
+			<button id="designer_new_base">New server</button>
+			<button id="designer_table">New table</button>
+			<button id="designer_undo">Undo</button>
+			<button id="designer_arrange">Tidy up</button>
+			<label><input type="checkbox" id="designer_fields"> All fields</label>
+			<button id="designer_save" class="main">Download the .sql</button>
+		</div>
+		<div class="workspace">
+			<div id="board"><div id="paper"></div></div>
+			<div id="panel"></div>
+		</div>
+		<p class="note">The .sql file creates a new database and remembers where the tables sit in the diagram. It does not change a database that already exists.</p>
+	</section>
+
+	<section id="generate" hidden>
+		<h2>Site settings</h2>
+		<p class="note" data-t>The content of <code>cfg/site.jsonc</code>. Lines starting with <code>//</code> are comments.</p>
+		<textarea id="site" spellcheck="false" rows="14"></textarea>
+		<div id="site_languages"></div>
+		<p>
+			<label><input type="checkbox" id="first_run"> <span data-t>Whole site: also put <code>lib/</code> and the <code>index.html</code> pages in the archive. Uncheck it to update a site that already has them, otherwise your changes in these files would be lost.</span></label>
+		</p>
+		<p>
+			<button id="generate_run" class="main">Generate</button>
+			<button id="generate_zip" disabled>Download the archive</button>
+		</p>
+		<div id="messages"></div>
+		<div id="overview"></div>
+		<div id="files"></div>
+		<!-- Two plain links: nothing is sent unless you click, and even then your project stays here -->
+		<div id="next">
+			<h2>And then?</h2>
+			<p data-t><b>Put it online.</b> You need a server with Apache, PHP 8 and MySQL or MariaDB. If you do not want to look after it yourself, choose a managed server, for example at <a href="https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server" target="_blank" rel="noopener noreferrer">Infomaniak</a>.</p>
+			<p data-t><b>Make a beautiful site.</b> Give <code>lib/generated.js</code>, <code>lib/common.js</code> and a page of <code>example/</code> to <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, and describe the pages you want. These files then leave your computer: they contain the names of your tables and fields, but no data and no password.</p>
+			<p data-t><b>Make it speak.</b> In the example pages, a button reads each label with the voice of the browser. For a better voice, <code>lib/voice.py</code> makes the sound files with <a href="https://elevenlabs.io" target="_blank" rel="noopener noreferrer">ElevenLabs</a>, a paid service. Run it in a terminal, so that your key never appears in a page.</p>
+		</div>
+	</section>
+
+	<script src="js/language.js"></script>
+	<script src="js/french.js"></script>
+	<script src="js/sql.js"></script>
+	<script src="js/sql_write.js"></script>
+	<script src="js/generator.js"></script>
+	<script src="js/write_php.js"></script>
+	<script src="js/write_openapi.js"></script>
+	<script src="js/write_js.js"></script>
+	<script src="js/zip.js"></script>
+	<script src="js/defaults.js"></script>
+	<script src="js/lib_files.js"></script>
+	<script src="js/write_texts.js"></script>
+	<script src="js/overview.js"></script>
+	<script src="js/codes.js"></script>
+	<script src="js/page.js"></script>
+	<script src="js/translate.js"></script>
+	<script src="js/designer.js"></script>
+	<script src="js/fields.js"></script>
+	<script src="js/servers.js"></script>
+</body>
+</html>

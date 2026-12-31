@@ -1,6 +1,6 @@
 // THE LANGUAGE OF THIS PAGE: English, or the one of a dictionary such as french.js
 // T`The server ${name} already exists.` looks for 'The server {1} already exists.' in the dictionary. Without a translation, the text stays in English.
-const DICTIONARIES = {}; // filled by french.js. To add a language: its file, and a flag in index.html
+const DICTIONARIES = {}; // filled by french.js. To add a language: its file, and a flag in tool.html
 const LANGUAGE_CHOICE = 'jsmakeapi_language'; // name in the local storage
 
 const pageLanguage = (() => {
@@ -27,7 +27,7 @@ function translateWarning(warning) {
 	return T(warning);
 }
 
-// THE TEXTS OF index.html: whole sentences for the elements marked data-t, which contain links or <code>, otherwise each text
+// THE TEXTS OF tool.html: whole sentences for the elements marked data-t, which contain links or <code>, otherwise each text
 function translatePage() {
 	document.documentElement.lang = DICTIONARIES[pageLanguage] ? pageLanguage : 'en';
 	for (const button of document.querySelectorAll('[data-language]'))

@@ -20,7 +20,7 @@ The generated code is made to be read: it is commented, uses no library and is n
 
 ## Two versions, the same files
 
-| | JavaScript (`index.html`) | PHP (`jsmakeapi.php`) |
+| | JavaScript (`tool.html`) | PHP (`jsmakeapi.php`) |
 |---|---|---|
 | You need | a browser | PHP 8 and MySQL 8 |
 | Reads the structure | from your `.sql` files, opened by the browser | from MySQL |
@@ -30,7 +30,7 @@ The generated code is made to be read: it is commented, uses no library and is n
 
 The PHP version is the simplest one when the generator and MySQL are both on your machine: reload one page and the site is up to date. It only answers the computer it is installed on.
 
-The JavaScript version can be offered by a website that never learns about your database. The page itself guarantees it: its `Content-Security-Policy`, at the top of `index.html`, forbids the browser to send anything or to load anything from elsewhere. To be certain, download this repository, go offline and open `index.html`: everything works.
+The JavaScript version can be offered by a website that never learns about your database. The page itself guarantees it: its `Content-Security-Policy`, at the top of `tool.html`, forbids the browser to send anything or to load anything from elsewhere. To be certain, download this repository, go offline and open `tool.html`: everything works.
 
 After a change in `lib/`, run `node test/copy_lib.js`: it refreshes the copy that goes in the archive (`js/lib_files.js`).
 
@@ -38,7 +38,7 @@ After a change in `lib/`, run `node test/copy_lib.js`: it refreshes the copy tha
 
 ## Try it in the browser
 
-Open `index.html`, then:
+Open `tool.html`, then:
 
 1. **Open**: the club example, an empty database, your `.sql` files or a project folder;
 2. **Draw**: create the tables and their fields, drag the arrow from one table to another to link them, download the `.sql`;
@@ -46,7 +46,9 @@ Open `index.html`, then:
 
 Your work is saved as you go in the local storage of the browser, on your computer only, and it is there again next time. "Forget this project" deletes it. The project title gives its name to the archive. A browser may clear this storage: download your files to keep them.
 
-The page is in English or in French: choose the flag at the top. To add a language, copy `js/french.js`, translate it, then add its flag in `index.html`.
+The page is in English or in French: choose the flag at the top. To add a language, copy `js/french.js`, translate it, then add its flag in `tool.html`.
+
+`index.html` and `site/` are the home page of the website of this tool. The tool does not need them.
 
 A server is a database and the API that serves it. "All servers" shows them side by side. A field can point to a record of another server: MySQL knows nothing of this link, so it is written in the settings (`external_references`) and the API checks it.
 

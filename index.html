@@ -2,115 +2,183 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<!-- icon.svg, written here as text: nothing is loaded -->
 	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIj48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImdhaSIgY3g9Ii40MiIgY3k9Ii4zOCIgcj0iLjYyIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9Ii42MiIgc3RvcC1jb2xvcj0iI2YxZjhmZiIvPjxzdG9wIG9mZnNldD0iLjg0IiBzdG9wLWNvbG9yPSIjZDVlYWZkIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZDljOWY3Ii8+PC9yYWRpYWxHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InJhaSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzZmYzNmNSIvPjxzdG9wIG9mZnNldD0iLjQiIHN0b3AtY29sb3I9IiNhOTlhZjAiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjZjNhNmNmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNzZkOGMzIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGNpcmNsZSBjeD0iNjAiIGN5PSI2MCIgcj0iNTQiIGZpbGw9InVybCgjZ2FpKSIgc3Ryb2tlPSJ1cmwoI3JhaSkiIHN0cm9rZS13aWR0aD0iOCIvPjxwYXRoIGQ9Ik0xNy44Nzk5OTk5OTk5OTk5OTUgNDguMTIgQTQzLjc0IDQzLjc0IDAgMCAxIDQzLjggMTkuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEzLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDYwIDYwKSBzY2FsZSgyLjcpIiBkPSJNLTQgLTExIEMtMTAgLTExIC02IC0yIC0xMS41IDAgQy02IDIgLTEwIDExIC00IDExIE00IC0xMSBDMTAgLTExIDYgLTIgMTEuNSAwIEM2IDIgMTAgMTEgNCAxMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGY4YTY3IiBzdHJva2Utd2lkdGg9IjQuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==">
-	<title>jsmakeapi: make your API in a minute</title>
+	<title>jsmakeapi: make your multi-server API in a minute</title>
 	<meta name="description" content="Make your multi-server API in a minute. Free and private. Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages.">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<!--
-		THE GUARANTEE: this line forbids the browser to send or load anything from this page.
-		Only the files of this folder can be read (script-src and style-src 'self'). No address is open for
-		sending (connect-src, form-action). The only image is the icon, written in this page (img-src data:). To be completely sure: open the page, then go offline.
-	-->
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; img-src data:">
-	<link rel="stylesheet" href="js/page.css">
-	<link rel="stylesheet" href="js/designer.css">
-	<link rel="stylesheet" href="js/overview.css">
+	<!-- The picture and text shown when somebody shares the address. The address of the picture must be complete: change it with the domain -->
+	<meta property="og:title" content="jsmakeapi: make your multi-server API in a minute">
+	<meta property="og:description" content="Free and private. Draw your tables, get the whole site. Your schema never leaves your browser.">
+	<meta property="og:image" content="https://votation.github.io/jsmakeapi/site/cover.jpg">
+	<meta property="og:type" content="website">
+	<meta name="twitter:card" content="summary_large_image">
+	<!-- This page only loads its own files. YouTube is loaded only by whoever presses play on the tutorial. The tool itself is stricter: see tool.html -->
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; frame-src https://www.youtube-nocookie.com; form-action 'none'; base-uri 'none'">
+	<link rel="stylesheet" href="site/landing.css">
 </head>
+<!-- Every text is written twice, in English and in French: landing.css hides the one that is not in the language of the page -->
 <body>
 	<header>
-		<p id="languages">
-			<button data-language="en" lang="en"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#012169" d="M0 0h60v36H0z"/><path stroke="#fff" stroke-width="7" d="M0 0l60 36M60 0L0 36"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 36M60 0L0 36"/><path stroke="#fff" stroke-width="11" d="M30 0v36M0 18h60"/><path stroke="#c8102e" stroke-width="7" d="M30 0v36M0 18h60"/></svg> English</button>
-			<button data-language="fr" lang="fr"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#fff" d="M0 0h60v36H0z"/><path fill="#0055a4" d="M0 0h20v36H0z"/><path fill="#ef4135" d="M40 0h20v36H40z"/></svg> Français</button>
-		</p>
-		<!-- The same drawing as logo.svg, written here because the guarantee above forbids to load images -->
-		<svg id="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><radialGradient id="ga" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#fff"/><stop offset=".62" stop-color="#f1f8ff"/><stop offset=".84" stop-color="#d5eafd"/><stop offset="1" stop-color="#d9c9f7"/></radialGradient><linearGradient id="ra" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fc3f5"/><stop offset=".4" stop-color="#a99af0"/><stop offset=".7" stop-color="#f3a6cf"/><stop offset="1" stop-color="#76d8c3"/></linearGradient></defs><circle cx="60" cy="60" r="56" fill="url(#ga)" stroke="url(#ra)" stroke-width="3"/><path d="M16.32 47.68 A45.36 45.36 0 0 1 43.2 18" fill="none" stroke="#fff" stroke-width="5.1" stroke-linecap="round"/><path transform="translate(42 34) scale(0.92)" d="M-3 -9 L-12 0 L-3 9 M2 -5.5 C2 -11 11.5 -11 11.5 -5.5 C11.5 -1 6.7 -1 6.7 3.5 M6.7 9 v.01" fill="none" stroke="#7a4fc4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(80 34) scale(0.92)" d="M-12 6 C-9 -9 5 -10 11 2 M12 -7 L11 2 L2.5 0.5" fill="none" stroke="#1f78d1" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(32 63) scale(0.92)" d="M-4 -11 C-10 -11 -6 -2 -11.5 0 C-6 2 -10 11 -4 11 M4 -11 C10 -11 6 -2 11.5 0 C6 2 10 11 4 11" fill="none" stroke="#0f8a67" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(88 63) scale(0.92)" d="M-3 -9 V4 C-3 10.5 -11 10.5 -11.5 4.5 M10.5 -6 C9 -10.5 2 -10 2 -5 C2 0 11 -1 11 4.5 C11 10.5 3 10.5 1.5 6" fill="none" stroke="#c26a00" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(60 87) scale(1.15)" d="M-8 -2 V2 M-4 -6 V6 M0 -10 V10 M4 -5 V5 M8 -2 V2" fill="none" stroke="#d6336c" stroke-width="2.8" stroke-linecap="round"/></svg>
-		<h1>jsmakeapi</h1>
-		<p data-t><b>Make your multi-server API in a minute. Free and private.</b><br>
-			Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages. Your schema never leaves your browser, everything is stored in its local storage.
-			<a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Source code on GitHub</a></p>
-		<p class="note"><label>Project title <input type="text" id="title" placeholder="jsmakeapi" maxlength="100"></label> <span id="storage"></span> <button id="forget" hidden>Forget this project</button></p>
-		<p id="code_reminder" hidden></p>
+		<a class="name" href="#top"><img src="logo.svg" alt="" width="44" height="44"> jsmakeapi</a>
 		<nav>
-			<button data-tab="open" class="current">1. Open</button>
-			<button data-tab="design">2. Draw</button>
-			<button data-tab="generate">3. Generate</button>
+			<a href="https://github.com/votation/jsmakeapi">GitHub</a>
+			<button data-language="en" lang="en" title="English"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#012169" d="M0 0h60v36H0z"/><path stroke="#fff" stroke-width="7" d="M0 0l60 36M60 0L0 36"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 36M60 0L0 36"/><path stroke="#fff" stroke-width="11" d="M30 0v36M0 18h60"/><path stroke="#c8102e" stroke-width="7" d="M30 0v36M0 18h60"/></svg><span>English</span></button>
+			<button data-language="fr" lang="fr" title="Français"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#fff" d="M0 0h60v36H0z"/><path fill="#0055a4" d="M0 0h20v36H0z"/><path fill="#ef4135" d="M40 0h20v36H40z"/></svg><span>Français</span></button>
 		</nav>
 	</header>
 
-	<section id="open">
-		<h2>Choose the structure</h2>
-		<p>
-			<label class="button">A project folder <input type="file" id="open_folder" webkitdirectory multiple></label>
-			<label class="button">Some .sql files <input type="file" id="open_files" accept=".sql" multiple></label>
-			<button id="open_example">The club example</button>
-			<button id="open_empty">An empty database</button>
-		</p>
-		<p class="note" data-t>The browser may ask whether to “upload” the files: they stay in this page, on your computer.
-			In a folder, only these files are read: <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>,
-			<code>cfg/openapi_responses.json</code>, <code>codecustom/*.php</code> and <code>lib/lang/*.js</code>.</p>
-		<div id="open_list"></div>
-	</section>
-
-	<section id="design" hidden>
-		<div class="toolbar">
-			<label>Server <select id="designer_base"></select></label>
-			<button id="designer_new_base">New server</button>
-			<button id="designer_table">New table</button>
-			<button id="designer_undo">Undo</button>
-			<button id="designer_arrange">Tidy up</button>
-			<label><input type="checkbox" id="designer_fields"> All fields</label>
-			<button id="designer_save" class="main">Download the .sql</button>
+	<main id="top">
+	<section class="hero">
+		<div>
+			<h1 lang="en">Make your multi-server API in a minute</h1>
+			<h1 lang="fr">Créez votre API multi-serveurs en une minute</h1>
+			<p class="lead" lang="en">Draw your tables, press a button, and download the whole site: PHP, documentation, JavaScript and pages. Free and private.</p>
+			<p class="lead" lang="fr">Dessinez vos tables, appuyez sur un bouton et téléchargez tout le site : PHP, documentation, JavaScript et pages. Gratuit et confidentiel.</p>
+			<p class="actions">
+				<a class="main" href="tool.html"><span lang="en">Open the tool</span><span lang="fr">Ouvrir l'outil</span></a>
+				<a class="second" href="https://github.com/votation/jsmakeapi"><span lang="en">Read the code</span><span lang="fr">Lire le code</span></a>
+			</p>
+			<p class="small" lang="en">No sign-up, no limit. The tool needs a wide screen: open it on a computer.</p>
+			<p class="small" lang="fr">Sans inscription, sans limite. Il faut un écran large : ouvrez l'outil sur un ordinateur.</p>
 		</div>
-		<div class="workspace">
-			<div id="board"><div id="paper"></div></div>
-			<div id="panel"></div>
-		</div>
-		<p class="note">The .sql file creates a new database and remembers where the tables sit in the diagram. It does not change a database that already exists.</p>
-	</section>
-
-	<section id="generate" hidden>
-		<h2>Site settings</h2>
-		<p class="note" data-t>The content of <code>cfg/site.jsonc</code>. Lines starting with <code>//</code> are comments.</p>
-		<textarea id="site" spellcheck="false" rows="14"></textarea>
-		<div id="site_languages"></div>
-		<p>
-			<label><input type="checkbox" id="first_run"> <span data-t>Whole site: also put <code>lib/</code> and the <code>index.html</code> pages in the archive. Uncheck it to update a site that already has them, otherwise your changes in these files would be lost.</span></label>
-		</p>
-		<p>
-			<button id="generate_run" class="main">Generate</button>
-			<button id="generate_zip" disabled>Download the archive</button>
-		</p>
-		<div id="messages"></div>
-		<div id="overview"></div>
-		<div id="files"></div>
-		<!-- Two plain links: nothing is sent unless you click, and even then your project stays here -->
-		<div id="next">
-			<h2>And then?</h2>
-			<p data-t><b>Put it online.</b> You need a server with Apache, PHP 8 and MySQL or MariaDB. If you do not want to look after it yourself, choose a managed server, for example at <a href="https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server" target="_blank" rel="noopener noreferrer">Infomaniak</a>.</p>
-			<p data-t><b>Make a beautiful site.</b> Give <code>lib/generated.js</code>, <code>lib/common.js</code> and a page of <code>example/</code> to <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, and describe the pages you want. These files then leave your computer: they contain the names of your tables and fields, but no data and no password.</p>
-			<p data-t><b>Make it speak.</b> In the example pages, a button reads each label with the voice of the browser. For a better voice, <code>lib/voice.py</code> makes the sound files with <a href="https://elevenlabs.io" target="_blank" rel="noopener noreferrer">ElevenLabs</a>, a paid service. Run it in a terminal, so that your key never appears in a page.</p>
+		<div class="video" id="intro">
+			<video controls playsinline preload="none" width="1280" height="720"></video>
+			<button class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span lang="en">Watch in 32 seconds</span><span lang="fr">Voir en 32 secondes</span></button>
 		</div>
 	</section>
 
-	<script src="js/language.js"></script>
-	<script src="js/french.js"></script>
-	<script src="js/sql.js"></script>
-	<script src="js/sql_write.js"></script>
-	<script src="js/generator.js"></script>
-	<script src="js/write_php.js"></script>
-	<script src="js/write_openapi.js"></script>
-	<script src="js/write_js.js"></script>
-	<script src="js/zip.js"></script>
-	<script src="js/defaults.js"></script>
-	<script src="js/lib_files.js"></script>
-	<script src="js/write_texts.js"></script>
-	<script src="js/overview.js"></script>
-	<script src="js/codes.js"></script>
-	<script src="js/page.js"></script>
-	<script src="js/translate.js"></script>
-	<script src="js/designer.js"></script>
-	<script src="js/fields.js"></script>
-	<script src="js/servers.js"></script>
+	<section>
+		<h2 lang="en">Draw it, and it is written</h2>
+		<h2 lang="fr">Vous dessinez, il écrit</h2>
+		<ol class="steps">
+			<li>
+				<h3 lang="en">Open</h3>
+				<h3 lang="fr">Ouvrir</h3>
+				<p lang="en">Start from the club example, an empty database or your own <code>.sql</code> files.</p>
+				<p lang="fr">Partez de l'exemple du club, d'une base vide ou de vos fichiers <code>.sql</code>.</p>
+			</li>
+			<li>
+				<h3 lang="en">Draw</h3>
+				<h3 lang="fr">Dessiner</h3>
+				<p lang="en">Add tables and fields, and link them with an arrow. Say what a field holds: its type and its checks are set for you.</p>
+				<p lang="fr">Ajoutez des tables et des champs, reliez-les par une flèche. Dites ce que contient un champ : son type et ses contrôles se règlent seuls.</p>
+			</li>
+			<li>
+				<h3 lang="en">Generate</h3>
+				<h3 lang="fr">Générer</h3>
+				<p lang="en">Check who may do what, add your own rules in PHP if you have any, then download the archive.</p>
+				<p lang="fr">Vérifiez qui peut faire quoi, ajoutez vos propres règles en PHP si vous en avez, puis téléchargez l'archive.</p>
+			</li>
+		</ol>
+		<img class="screen" lang="en" src="site/draw-en.jpg" width="1440" height="544" loading="lazy" alt="The drawing of the club example: five tables linked by arrows, and the fields of the chosen table">
+		<img class="screen" lang="fr" src="site/draw-fr.jpg" width="1440" height="544" loading="lazy" alt="Le dessin de l'exemple du club : cinq tables reliées par des flèches, et les champs de la table choisie">
+	</section>
+
+	<section>
+		<h2 lang="en">What the archive holds</h2>
+		<h2 lang="fr">Ce que contient l'archive</h2>
+		<ul class="files">
+			<li>
+				<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M-3 -9 L-12 0 L-3 9 M2 -5.5 C2 -11 11.5 -11 11.5 -5.5 C11.5 -1 6.7 -1 6.7 3.5 M6.7 9 v.01" stroke="#7a4fc4" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<div>
+					<h3 lang="en">The API in PHP</h3>
+					<h3 lang="fr">L'API en PHP</h3>
+					<p lang="en">One per database: add, edit, delete, read, search and count, with the checks of your MySQL structure.</p>
+					<p lang="fr">Une par base : ajouter, modifier, supprimer, lire, chercher et compter, avec les contrôles de votre structure MySQL.</p>
+				</div>
+			</li>
+			<li>
+				<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M-12 6 C-9 -9 5 -10 11 2 M12 -7 L11 2 L2.5 0.5" stroke="#1f78d1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<div>
+					<h3 lang="en">The rewrite rules</h3>
+					<h3 lang="fr">Les règles de réécriture</h3>
+					<p lang="en">Simple addresses for every method: <code>/apiV1/get/outing/</code></p>
+					<p lang="fr">Des adresses simples pour chaque méthode : <code>/apiV1/get/outing/</code></p>
+				</div>
+			</li>
+			<li>
+				<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M-4 -11 C-10 -11 -6 -2 -11.5 0 C-6 2 -10 11 -4 11 M4 -11 C10 -11 6 -2 11.5 0 C6 2 10 11 4 11" stroke="#0f8a67" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<div>
+					<h3 lang="en">The OpenAPI documentation</h3>
+					<h3 lang="fr">La documentation OpenAPI</h3>
+					<p lang="en">A JSON file and a page to read it, for each server.</p>
+					<p lang="fr">Un fichier JSON et une page pour la lire, pour chaque serveur.</p>
+				</div>
+			</li>
+			<li>
+				<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M-3 -9 V4 C-3 10.5 -11 10.5 -11.5 4.5 M10.5 -6 C9 -10.5 2 -10 2 -5 C2 0 11 -1 11 4.5 C11 10.5 3 10.5 1.5 6" stroke="#c26a00" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<div>
+					<h3 lang="en">The JavaScript library</h3>
+					<h3 lang="fr">La bibliothèque JavaScript</h3>
+					<p lang="en">Short functions that call the API, show lists and make forms. Mistakes are explained before anything is sent.</p>
+					<p lang="fr">Des fonctions courtes qui appellent l'API, affichent les listes et créent les formulaires. Les erreurs sont expliquées avant l'envoi.</p>
+				</div>
+			</li>
+			<li>
+				<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M-11 0 A11 11 0 1 0 11 0 A11 11 0 1 0 -11 0 H11 M0 -11 C-7 -5 -7 5 0 11 C7 5 7 -5 0 -11" stroke="#2f6f8f" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<div>
+					<h3 lang="en">The translation files</h3>
+					<h3 lang="fr">Les fichiers de traduction</h3>
+					<p lang="en">More than 180 languages to choose from, and a request ready to paste into an AI to translate them.</p>
+					<p lang="fr">Plus de 180 langues au choix, et une demande prête à coller dans une IA pour les traduire.</p>
+				</div>
+			</li>
+			<li>
+				<svg viewBox="-15 -15 30 30" aria-hidden="true"><path d="M-8 -2 V2 M-4 -6 V6 M0 -10 V10 M4 -5 V5 M8 -2 V2" stroke="#d6336c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<div>
+					<h3 lang="en">Example pages, with a voice</h3>
+					<h3 lang="fr">Des pages d'exemple, avec une voix</h3>
+					<p lang="en">A page for each table that can be shown, to try at once. It can read its labels aloud.</p>
+					<p lang="fr">Une page pour chaque table qui peut être affichée, à essayer tout de suite. Elle peut lire ses libellés à voix haute.</p>
+				</div>
+			</li>
+		</ul>
+		<p class="after" lang="en">The code is made to be read: commented, never minified, without any library. What you generate is yours.</p>
+		<p class="after" lang="fr">Le code est fait pour être lu : commenté, jamais minifié, sans aucune bibliothèque externe. Ce que vous générez est à vous.</p>
+	</section>
+
+	<!-- Shown once the addresses of the videos are written in landing.js -->
+	<section id="tutorial" hidden>
+		<h2 lang="en">The tutorial, from the drawing to the site online</h2>
+		<h2 lang="fr">Le tutoriel, du dessin au site en ligne</h2>
+		<div class="video">
+			<img src="site/tutorial-en.jpg" alt="" width="1280" height="720" loading="lazy">
+			<button class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span lang="en">Watch in 3 minutes</span><span lang="fr">Voir en 3 minutes</span></button>
+		</div>
+		<p class="small" lang="en">The video is on YouTube, which is only loaded when you press play.</p>
+		<p class="small" lang="fr">La vidéo est sur YouTube, qui n'est chargé que si vous lancez la lecture.</p>
+	</section>
+
+	<section class="private">
+		<h2 lang="en">Your schema never leaves your browser</h2>
+		<h2 lang="fr">Votre schéma ne quitte jamais votre navigateur</h2>
+		<p lang="en">Everything is made in the page, on your computer, and your work stays in its local storage. No account, no cookie, no statistics.</p>
+		<p lang="fr">Tout se fabrique dans la page, sur votre ordinateur, et votre travail reste dans son stockage local. Pas de compte, pas de cookie, pas de statistiques.</p>
+		<p lang="en">No need to take our word for it: a line at the top of the tool forbids the browser to send anything. Go offline and it still works. You can also <a href="https://github.com/votation/jsmakeapi/archive/refs/heads/main.zip">download it</a> and open <code>tool.html</code>.</p>
+		<p lang="fr">Inutile de nous croire sur parole : une ligne en haut de l'outil interdit au navigateur d'envoyer quoi que ce soit. Coupez Internet, il marche encore. Vous pouvez aussi <a href="https://github.com/votation/jsmakeapi/archive/refs/heads/main.zip">le télécharger</a> et ouvrir <code>tool.html</code>.</p>
+	</section>
+
+	<section>
+		<h2 lang="en">And then?</h2>
+		<h2 lang="fr">Et ensuite ?</h2>
+		<div class="next">
+			<p lang="en"><b>Put it online.</b> You need Apache, PHP 8 and MySQL or MariaDB. If you do not want to look after a server, choose a managed one, for example at <a href="https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server">Infomaniak</a>.</p>
+			<p lang="fr"><b>Mettez-la en ligne.</b> Il vous faut Apache, PHP 8 et MySQL ou MariaDB. Si vous ne voulez pas administrer un serveur, choisissez un serveur managé, par exemple chez <a href="https://www.infomaniak.com/fr">Infomaniak</a>.</p>
+			<p lang="en"><b>Make a beautiful site.</b> Give the JavaScript library and an example page to <a href="https://claude.ai">Claude</a>, and describe the pages you want.</p>
+			<p lang="fr"><b>Faites-en un beau site.</b> Donnez la bibliothèque JavaScript et une page d'exemple à <a href="https://claude.ai">Claude</a>, et décrivez les pages que vous voulez.</p>
+		</div>
+	</section>
+
+	<section class="end">
+		<p class="slogan">JavaScript makes API very happy!</p>
+		<p class="actions"><a class="main" href="tool.html"><span lang="en">Open the tool</span><span lang="fr">Ouvrir l'outil</span></a></p>
+	</section>
+	</main>
+
+	<footer>
+		<p lang="en">Open source, <a href="https://github.com/votation/jsmakeapi/blob/main/LICENSE">MIT licence</a>. A bug, an idea? <a href="https://github.com/votation/jsmakeapi/issues">Tell us on GitHub</a>.</p>
+		<p lang="fr">Code ouvert, <a href="https://github.com/votation/jsmakeapi/blob/main/LICENSE">licence MIT</a>. Un bug, une idée ? <a href="https://github.com/votation/jsmakeapi/issues">Dites-le sur GitHub</a>.</p>
+	</footer>
+	<script src="site/landing.js"></script>
 </body>
 </html>
