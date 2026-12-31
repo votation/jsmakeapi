@@ -1,0 +1,9 @@
+# SITE SETTINGS AND GENERATED FILES
+/cfg/cfg_generator.php
+/cfg/site.jsonc
+/cfg/openapi_paths.json
+/codecustom/
+/lib/generated.js
+/*.example.org/
+.env*
+.DS_Store

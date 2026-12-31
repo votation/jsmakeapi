@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>The club, create an account</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<style>
+		body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; }
+		label { display: block; margin: 6px 0; }
+		label input { display: block; }
+	</style>
+</head>
+<body>
+	<h1>Create an account</h1>
+	<form id="ask">
+		<label>E-mail <input name="email" type="email" maxlength="100" autocomplete="email" required></label>
+		<button>Send me the link</button>
+	</form>
+	<form id="confirm" hidden>
+		<label>Displayed name <input name="username" maxlength="50" autocomplete="username" required></label>
+		<label>Password, 12 characters at least <input name="passwd" type="password" minlength="12" autocomplete="new-password" required></label>
+		<button>Create my account</button>
+	</form>
+	<p id="message" role="status"></p>
+	<p><a href="index.html">Back to the club</a></p>
+
+	<script>const API_BASE = '../{server}.example.org/apiV1';</script>
+	<script src="../lib/common.js"></script>
+	<script>
+	const SIGNUP = '../lib/signup.php';
+	const ask = document.getElementById('ask');
+	const confirmation = document.getElementById('confirm');
+	const say = text => document.getElementById('message').textContent = text;
+	Object.assign(TRANSLATIONS, {
+		invalid_email: 'This address is not valid.',
+		invalid_or_expired_link: 'This link has already been used or is more than 24 hours old. Ask for another one.',
+		passwd_too_short: 'The password is too short.',
+		passwd_too_long: 'The password is too long.'
+	});
+
+	// The link received by e-mail: signup.html#token=... The token is removed from the address, so that it does not stay in the history
+	let token = '';
+	function readLink() {
+		const found = new URLSearchParams(location.hash.slice(1)).get('token');
+		if (!found) return;
+		token = found;
+		history.replaceState(null, '', location.pathname);
+		ask.hidden = true;
+		confirmation.hidden = false;
+	}
+	addEventListener('hashchange', readLink);
+	readLink();
+
+	ask.onsubmit = event => {
+		event.preventDefault();
+		callApi('POST', SIGNUP, {email: ask.email.value}, () => {
+			ask.hidden = true;
+			say('An e-mail is on its way to this address. It explains what to do next.');
+		}, answer => say(translate(answer.error)));
+	};
+	confirmation.onsubmit = event => {
+		event.preventDefault();
+		const passwd = confirmation.passwd.value;
+		callApi('POST', SIGNUP, {token, passwd, username: confirmation.username.value}, answer => {
+			login('../lib/login.php', answer.email, passwd, () => location.href = 'index.html', error => say(translate(error.error)));
+		}, answer => say(translate(answer.error)));
+	};
+	</script>
+</body>
+</html>

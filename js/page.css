@@ -1,0 +1,29 @@
+/* The page of the JavaScript version */
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #191919; background-color: white; }
+header { padding: 16px 24px 0; background-color: #f4f3ee; border-bottom: 1px solid #c9c7be; }
+h1 { margin: 0; font-size: 24px; }
+h2 { font-size: 18px; margin: 20px 0 8px; }
+header p { margin: 4px 0 12px; }
+section { padding: 4px 24px 40px; }
+button, .button { font: inherit; padding: 6px 14px; border: 1px solid #8a887f; border-radius: 6px; background-color: white; color: inherit; cursor: pointer; }
+button:hover, .button:hover { background-color: #e8f1fc; }
+button:focus-visible, .button:focus-within { outline: 3px solid #84b9f3; }
+button:disabled { opacity: 0.45; cursor: default; }
+.button { display: inline-block; }
+.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.main { background-color: #0e3d7e; border-color: #0e3d7e; color: white; }
+.main:hover { background-color: #2370cd; }
+nav button { border-radius: 6px 6px 0 0; border-bottom: 0; }
+nav .current { background-color: #0e3d7e; color: white; }
+.note { color: #55534c; font-size: 13px; max-width: 900px; }
+textarea, pre, code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+textarea { width: 100%; tab-size: 4; padding: 8px; border: 1px solid #8a887f; border-radius: 6px; }
+.warning { color: #a3161b; margin: 4px 0; }
+.success { color: #006c10; margin: 4px 0; }
+#overview { overflow-x: auto; }
+#files details { border-bottom: 1px solid #dddbd2; padding: 4px 0; }
+#files summary { cursor: pointer; }
+#files pre { max-height: 400px; overflow: auto; background-color: #f4f3ee; padding: 8px; tab-size: 4; }
+#logo { float: left; width: 96px; margin: 4px 18px 0 0; }
+nav { clear: left; }

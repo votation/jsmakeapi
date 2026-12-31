@@ -1,0 +1,67 @@
+// GENERATOR SETTINGS FOR ONE SITE: copy this file to cfg/site.jsonc
+// The PHP and JavaScript versions read the same file. It is JSON, where a whole line can be a comment.
+{
+	// Databases to read, and the API folder of each one
+	"databases": ["club"],
+	"folder": "{base}.example.org",
+
+	// JavaScript file to write, shared library it calls, and example given at its top (database, table, sort field)
+	"js_file": "lib/generated.js",
+	"js_library": "lib/common.js",
+	"js_example": ["club", "categories", "name"],
+
+	// Language of the comments of your SQL fields: they become the texts to translate
+	"language": "en",
+
+	// Presentation in openapi.json
+	"api_info": {"title": "API {base}", "description": "API of the club, fictitious example", "email": "contact@example.org"},
+
+	// EVERYTHING BELOW IS OPTIONAL, and reads: database, table, then fields or statuses
+
+	// Fields reserved for administrators, on top of the fields marked READONLY in the SQL
+	// (email: through the API, a new address would not be checked)
+	"admin_fields": {"club": {"citizens": ["disabled", "email"]}},
+	// ... except these, which everyone can edit on their own record
+	"self_fields": {"club": {"citizens": ["disabled"]}},
+
+	// READONLY tables that visitors without an account can read: field to fill for the record to be online ("" = always)
+	"visitor_tables": {"club": {"categories": ""}},
+	// Public tables that cannot be browsed as a whole, only searched
+	"unlisted_tables": {},
+	// Methods that stay closed: {"club": {"outings": ["delete"]}}
+	// Here, an account is created with lib/signup.php, which checks the e-mail address
+	"disabled_methods": {"club": {"citizens": ["post"]}},
+	// Methods (post, put) of a READONLY or ADMIN table where the codecustom fragment A has a rule for accounts: {"club": {"members": ["post"]}}
+	// The account must be logged in. The fragment answers by itself when its rule applies; otherwise the administrator right is still checked right after
+	"citizen_methods": {},
+
+	// Statuses that put the record online: the server then fills published, and the date never changes again
+	"publishing_status": {},
+	// Statuses that nobody can set through the API, then statuses reserved for administrators: {"club": {"outings": ["REFUSED"]}}
+	"process_status": {},
+	"admin_status": {},
+	// ... and ways out of a reserved status that an account can take by itself, for example to resign: {"club": {"members": {"CONFIRMED": ["RESIGN"]}}}
+	"status_exits": {},
+
+	// Tables between a sender and a recipient: fields that each one can edit
+	// {"club": {"messages": {"citizen_uuid_from": ["message"], "citizen_uuid_to": ["read"]}}}
+	"party_fields": {},
+	// ... and status changes allowed to each one, current status then new statuses
+	// {"club": {"invitations": {"citizen_uuid_to": {"PENDING": ["ACCEPTED", "REFUSED"]}}}}
+	"party_status": {},
+
+	// Records written by several people: another table says who has which role. Whoever creates the record gets the first role of writers.
+	// writers can edit it, writers and readers find it in "my records".
+	// guests (optional) can only read it by its uuid before it is published, for example someone invited who has not answered yet.
+	// {"club": {"articles": {"table": "authors", "record": "article_uuid", "role": "role", "writers": ["WRITER"], "readers": ["READER"], "guests": ["PENDING"]}}}
+	"members": {},
+	// Field that, once filled, stops the account from editing the record: {"club": {"articles": "published"}}
+	"frozen_by": {},
+
+	// Links to a table of another database, which MySQL does not know: {"shop": {"orders": {"citizen_uuid": "club.citizens"}}}
+	"external_references": {},
+	// Table suggested when the name of a field contains this word: {"citizen": "club.citizens"}
+	"external_hints": {},
+	// Rules to add to the .htaccess of a database: {"club": ["RewriteRule ^logo\\.png$ /logo.php [L]"]}
+	"extra_rewrites": {}
+}

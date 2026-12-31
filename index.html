@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>jsmakeapi: make your API in a minute</title>
+	<meta name="description" content="Make your multi-server API in a minute. Free and private. Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library.">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<!--
+		THE GUARANTEE: this line forbids the browser to send or load anything from this page.
+		Only the files of this folder can be read (script-src and style-src 'self'). No address is open for
+		sending (connect-src, form-action) or for images. To be completely sure: open the page, then go offline.
+	-->
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
+	<link rel="stylesheet" href="js/page.css">
+	<link rel="stylesheet" href="js/designer.css">
+	<link rel="stylesheet" href="js/overview.css">
+</head>
+<body>
+	<header>
+		<!-- The same drawing as logo.svg, written here because the guarantee above forbids images -->
+		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 104" id="logo" aria-hidden="true">
+			<path d="M60 4 C92 4 116 21 116 46 C116 71 92 88 60 88 C54 88 48 87.5 43 86.2 C36 93 26 98 15 99 C21 93 24 86 24 79 C11 71 4 59 4 46 C4 21 28 4 60 4 Z" fill="#0e3d7e"/>
+			<path d="M44 34 L60 60 L76 34 Z" fill="none" stroke="#84b9f3" stroke-width="2.5" stroke-linejoin="round"/>
+			<rect x="23" y="24" width="34" height="19" rx="6" fill="#ffffff"/>
+			<text x="40" y="37.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
+			<rect x="63" y="24" width="34" height="19" rx="6" fill="#ffd166"/>
+			<text x="80" y="37.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
+			<rect x="43" y="53" width="34" height="19" rx="6" fill="#84e0b3"/>
+			<text x="60" y="66.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
+		</svg>
+		<h1>jsmakeapi</h1>
+		<p><b>Make your multi-server API in a minute. Free and private.</b><br>
+			Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library. Your schema never leaves your browser, everything is stored in its local storage.</p>
+		<p class="note"><span id="storage"></span> <button id="forget" hidden>Forget this project</button></p>
+		<nav>
+			<button data-tab="open" class="current">1. Open</button>
+			<button data-tab="design">2. Draw</button>
+			<button data-tab="generate">3. Generate</button>
+		</nav>
+	</header>
+
+	<section id="open">
+		<h2>Choose the structure</h2>
+		<p>
+			<label class="button">A project folder <input type="file" id="open_folder" webkitdirectory multiple></label>
+			<label class="button">Some .sql files <input type="file" id="open_files" accept=".sql" multiple></label>
+			<button id="open_example">The club example</button>
+			<button id="open_empty">An empty database</button>
+		</p>
+		<p class="note">The browser may ask whether to “upload” the files: they stay in this page, on your computer.
+			In a folder, only these files are read: <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>,
+			<code>cfg/openapi_responses.json</code> and <code>codecustom/*.php</code>.</p>
+		<div id="open_list"></div>
+	</section>
+
+	<section id="design" hidden>
+		<div class="toolbar">
+			<label>Server <select id="designer_base"></select></label>
+			<button id="designer_new_base">New server</button>
+			<button id="designer_table">New table</button>
+			<button id="designer_undo">Undo</button>
+			<button id="designer_arrange">Tidy up</button>
+			<label><input type="checkbox" id="designer_fields"> All fields</label>
+			<button id="designer_save" class="main">Download the .sql</button>
+		</div>
+		<div class="workspace">
+			<div id="board"><div id="paper"></div></div>
+			<div id="panel"></div>
+		</div>
+		<p class="note">The .sql file creates a new database and remembers where the tables sit in the diagram. It does not change a database that already exists.</p>
+	</section>
+
+	<section id="generate" hidden>
+		<h2>Site settings</h2>
+		<p class="note">The content of <code>cfg/site.jsonc</code>. Lines starting with <code>//</code> are comments.</p>
+		<textarea id="site" spellcheck="false" rows="14"></textarea>
+		<p>
+			<label><input type="checkbox" id="first_run"> First run: also create the empty fragments of <code>codecustom/</code> and the <code>index.html</code> pages</label>
+		</p>
+		<p>
+			<button id="generate_run" class="main">Generate</button>
+			<button id="generate_zip" disabled>Download the archive</button>
+		</p>
+		<div id="messages"></div>
+		<div id="overview"></div>
+		<div id="files"></div>
+	</section>
+
+	<script src="js/sql.js"></script>
+	<script src="js/sql_write.js"></script>
+	<script src="js/generator.js"></script>
+	<script src="js/write_php.js"></script>
+	<script src="js/write_openapi.js"></script>
+	<script src="js/write_js.js"></script>
+	<script src="js/zip.js"></script>
+	<script src="js/defaults.js"></script>
+	<script src="js/overview.js"></script>
+	<script src="js/page.js"></script>
+	<script src="js/designer.js"></script>
+	<script src="js/servers.js"></script>
+</body>
+</html>

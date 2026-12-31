@@ -1,0 +1,159 @@
+<img src="logo.svg" alt="" width="110">
+
+# jsmakeapi
+
+**Make your multi-server API in a minute. Free and private.**
+
+Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library. Your schema never leaves your browser, everything is stored in its local storage.
+
+From the structure of your MySQL databases, this generator writes:
+
+- one **PHP API** per database (`api_json.php`), with add, edit, delete, read, search and count for every table;
+- the **`.htaccess`** that gives simple addresses: `/apiV1/get/outing/<uuid>/`;
+- the **OpenAPI documentation** (`openapi.json`);
+- the **JavaScript** that calls the API (`lib/generated.js`), with short, readable functions. At the end, the `TABLES` list says who can read each table and whether it can be browsed, so a page can choose what to show.
+
+The generated code is made to be read: it is commented, uses no library and is never minified.
+
+![The structure editor](example/schema.png)
+
+## Two versions, the same files
+
+| | JavaScript (`index.html`) | PHP (`jsmakeapi.php`) |
+|---|---|---|
+| You need | a browser | PHP 8 and MySQL 8 |
+| Reads the structure | from your `.sql` files, opened by the browser | from MySQL |
+| Your schema | **stays on your computer** | is read by the server that runs the generator |
+| Draws tables | yes | no |
+| Writes the files | in an archive to download | directly in the site folder |
+
+The PHP version is the simplest one when the generator and MySQL are both on your machine: reload one page and the site is up to date. It only answers the computer it is installed on.
+
+The JavaScript version can be offered by a website that never learns about your database. The page itself guarantees it: its `Content-Security-Policy`, at the top of `index.html`, forbids the browser to send anything or to load anything from elsewhere. To be certain, download this repository, go offline and open `index.html`: everything works.
+
+`test/compare.sh` generates the example with both versions and checks that the files are identical, byte for byte.
+
+## Try it in the browser
+
+Open `index.html`, then:
+
+1. **Open**: the club example, an empty database, your `.sql` files or a project folder;
+2. **Draw**: create the tables and their fields, drag the arrow from one table to another to link them, download the `.sql`;
+3. **Generate**: check who can call each method, download the archive.
+
+Your work is saved as you go in the local storage of the browser, on your computer only, and it is there again next time. "Forget this project" deletes it. A browser may clear this storage: download your files to keep them.
+
+A server is a database and the API that serves it. "All servers" shows them side by side. A field can point to a record of another server: MySQL knows nothing of this link, so it is written in the settings (`external_references`) and the API checks it.
+
+![Two linked servers](example/servers.png)
+
+The downloaded `.sql` creates a new database. It does not change a database that already holds records.
+
+![Overview of tables and methods](example/overview.png)
+
+## Try it with PHP
+
+```bash
+mysql --default-character-set=utf8mb4 -u root -p < example/club.sql
+cp cfg/cfg_generator.example.php cfg/cfg_generator.php
+cp cfg/site.example.jsonc cfg/site.jsonc
+MYSQL_PASSWD=... php jsmakeapi.php FILES > page.html
+```
+
+`example/club.sql` drops the `club` database if it exists, then creates it again.
+
+`FILES` is the first run: it also creates the empty files of `codecustom/`, and `index.html` and `init_api.php` in the folder of each API. After that, without `FILES`, only the generated files are rewritten.
+
+MySQL 8 is required. MariaDB gives other names to `CHECK` constraints, and some checks would silently disappear.
+
+`cfg/site.jsonc` holds the settings of the site: databases, folders, language of the SQL comments, reserved fields, tables open to visitors. Every rule is explained in `cfg/site.example.jsonc`, and both versions read the same file.
+
+## Run the API
+
+Copy the `lib/` folder of this repository into the site, next to the folder of the API:
+
+| File | Role |
+|---|---|
+| `lib/init_api.php` | shared functions of the APIs: `http_reply`, `sql_prepared`, checks, tokens, quota |
+| `lib/login.php` | login: e-mail and password in exchange for a signed token |
+| `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
+| `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm` |
+| `lib/setup.php` | on the command line: make the token keys, hash a password |
+
+`php lib/setup.php keys` makes the keys. The settings are environment variables, for example in the Apache configuration:
+
+| Variable | Role |
+|---|---|
+| `MYSQL_HOST`, `MYSQL_LOGIN`, `MYSQL_PASSWD` | connection to MySQL |
+| `JWT_PUBLIC_KEYS` | public key of the tokens, for every API |
+| `JWT_PRIVATE_KEY` | private key, only for `login.php` |
+| `ACCOUNTS_BASE` | database that contains `citizens`, for `login.php` (`club` by default) |
+| `SIGNUP_URL` | page that receives the sign-up link, for example `https://www.example.org/signup.html` |
+| `MAIL_FROM` | sender of the sign-up e-mails |
+| `SIGNUP_FIELDS` | other fields of `citizens` to fill in at sign-up, separated by commas (`username` by default) |
+| `API_ORIGINS` | pages allowed from another host name, separated by commas |
+| `API_ENV` | `test` to see the details of errors. Never online |
+| `QUOTA_ACCOUNT`, `QUOTA_VISITOR` | seconds of processing per hour and per API (60 by default) |
+| `REFUSAL_PAUSE` | milliseconds to wait before a refusal (100 by default) |
+
+You need Apache with `mod_rewrite` and `mod_env`, and the PHP modules `mysqli`, `mbstring` and `sodium`. If PHP runs apart from Apache (PHP-FPM), add `CGIPassAuth On` to the configuration of the site, otherwise Apache does not pass on the login token. `example/index.html` shows a complete page: list, login and form.
+
+Sign-up needs the `signups` table of `example/club.sql`, and PHP must be able to send e-mails with `mail()`. `example/signup.html` shows the page. The link works once, for 24 hours. The answer is the same when the address already has an account: only its owner learns it, by e-mail. Also close direct adding in `citizens` and editing of the address, as in `cfg/site.example.jsonc`.
+
+Without sign-up, add an account by hand in `citizens`, with a password hashed by `php lib/setup.php passwd`. To make an account an administrator, add a row in `administrators`.
+
+## Write the structure
+
+Rights are set in the SQL comments, between square brackets.
+
+| Table type | Effect |
+|---|---|
+| `[READONLY]` | every account reads, only administrators write |
+| `[ADMIN]` | only administrators read and write |
+| `[NODELETE]` | nobody deletes, not even the owner |
+| `[PUBLIC]` | everyone reads, every account adds |
+| `[PUBLISHED]` | visible only once the `published` field is filled. Before that, only administrators, the owner and those who have a role in it can read it (`members` in `cfg/site.jsonc`) |
+| `[PERSONAL]` | only the fields marked `[PUBLIC]` are shown to others |
+
+| Field | Effect |
+|---|---|
+| `[PUBLIC]` | shown to everyone in a `PERSONAL` table |
+| `[SECRET]` | never sent back, to anyone |
+| `[READONLY]` | edited only by an administrator |
+| `[PERMANENT]` | never changes once added |
+| `[EVOLUTIVE]` | a link (`..._uuid`) that may change, otherwise it is permanent |
+| `[MULTILNG]` | text in several languages, in JSON |
+
+Separate several words with a bar: `[PUBLIC|MULTILNG]`.
+
+Some names are fixed: every table has the fields `uuid`, `created`, `created_by`, `updated` and `updated_by`, and a plural name whose last letter is removed for the singular (`outings`, `outing`). Accounts are in `citizens`. A `citizen_uuid` field names the owner of a record: only the owner can edit or delete it. The tables `logs`, `datalogs` and `signups` are ignored: the shared functions record calls, changes and pending sign-ups in them.
+
+The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in the API.
+
+## Add your own code
+
+The first run, with `FILES`, creates empty files in `codecustom/`, three per method:
+
+- `A`: before the checks;
+- `B`: after the checks, before the SQL;
+- `C`: after the SQL, before the answer.
+
+Fill in the ones you need, then run the generator again: it puts the code into the API. Example in `codecustom/club_outings_post_B.php`:
+
+```php
+<?php
+	// An outing is prepared at least 7 days ahead
+	if (strtotime($outing["day"]) < time() + 7 * 86400) http_reply(400, "outings_day_too_soon");
+```
+
+A line starting with `// ON HOLD` leaves the fragment out. If a fragment has a syntax error, the API of that database is not rewritten and the error is shown. The PHP version checks the whole syntax, the JavaScript version only parentheses and braces.
+
+## What is still missing
+
+- Resetting a forgotten password, and changing the e-mail address with a check.
+- Choosing the name of the accounts table, always `citizens` today.
+- Changing a database that already holds records, from the drawn schema.
+
+## Licence
+
+[MIT](LICENSE): anyone can use, change and redistribute this code, even in a commercial project, as long as the author's name is kept. The code you generate is yours.

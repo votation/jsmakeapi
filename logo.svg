@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 104" role="img" aria-label="jsmakeapi">
+	<path d="M60 4 C92 4 116 21 116 46 C116 71 92 88 60 88 C54 88 48 87.5 43 86.2 C36 93 26 98 15 99 C21 93 24 86 24 79 C11 71 4 59 4 46 C4 21 28 4 60 4 Z" fill="#0e3d7e"/>
+	<path d="M44 34 L60 60 L76 34 Z" fill="none" stroke="#84b9f3" stroke-width="2.5" stroke-linejoin="round"/>
+	<rect x="23" y="24" width="34" height="19" rx="6" fill="#ffffff"/>
+	<text x="40" y="37.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
+	<rect x="63" y="24" width="34" height="19" rx="6" fill="#ffd166"/>
+	<text x="80" y="37.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
+	<rect x="43" y="53" width="34" height="19" rx="6" fill="#84e0b3"/>
+	<text x="60" y="66.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
+</svg>
