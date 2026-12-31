@@ -58,7 +58,7 @@ function readCheck(field, check) {
 //	-	PUBLISHED: found by a search only once published
 //	-	PERSONAL: only the fields marked as public are shown
 //	The possible words for a field: SECRET, PUBLIC, PERMANENT, EVOLUTIVE, READONLY, MULTILNG, PHOTO (see README.md)
-function describeTable(base, table, externals, translate) {
+function describeTable(base, table, externals) {
 	const tableComment = table.comment.replace('[PERSONNAL]', '[PERSONAL]'); // the old spelling is still read
 	const schema = {COMMENT: tableComment, MODE: splitComment(tableComment).words || false, FIELDS: {}};
 	const references = {}; // foreign keys: field => database.table.field
@@ -94,7 +94,7 @@ function describeTable(base, table, externals, translate) {
 		else if (type in lengths) info.LENGTH = lengths[type];
 
 		// The words between brackets
-		const {words, text} = splitComment(comment);
+		const {words} = splitComment(comment);
 		if (words)
 			for (const word of words.split('|'))
 			{
@@ -131,25 +131,17 @@ function describeTable(base, table, externals, translate) {
 		else if (isUuid) suggestions[name] = name.replaceAll('_uuid', 's');
 
 		info.TRANSLATION = `${base}.${table.name}.${name}`;
-		translate(info.TRANSLATION, text.replace(/[\\'"]/g, '\\$&'));
 	}
 	return {schema, suggestions};
 }
 
 // 2. GENERATE EVERYTHING
 // input: bases (from readSql), site (cfg/site.jsonc), responses (cfg/openapi_responses.json), extraPaths (cfg/openapi_paths.json),
-//         codes = {name of the fragment: text}, firstRun = also create the empty fragments and the index.html pages
-// Returns {files: [{name, text}], overview, translations, warnings}
-function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun = false}) {
-	const files = [], overview = [], translations = [], warnings = [];
+//         codes = {name of the fragment: text}, texts = {'lib/lang/fr.js': its text} already translated, firstRun = also create the empty fragments and the index.html pages
+// Returns {files: [{name, text}], overview, missing: {fr: number of texts to translate}, warnings}
+function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = {}, firstRun = false}) {
+	const files = [], overview = [], warnings = [];
 	const folder = base => site.folder.replaceAll('{base}', base);
-
-	// Text to translate: in the language of the site if it is given, otherwise in English from its identifier
-	const translate = (identifier, content = '') => {
-		const text = content ? `{"${site.language ?? 'en'}":"${content}"}` : `{"en":"${identifier.replaceAll('_', ' ')}"}`;
-		translations.push(`INSERT INTO \`translations\`(\`uuid\`, \`identifier\`, \`content\`) VALUES (UUID(), '${identifier}', '${text}') ON DUPLICATE KEY UPDATE \`content\` = '${text}';`);
-		return identifier;
-	};
 
 	// Understand all the tables before writing
 	const servers = [];
@@ -165,13 +157,13 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun
 	function tableContext(base, sqlTable) {
 		const table = sqlTable.name;
 		const rule = name => site[name]?.[base]?.[table]; // an optional rule of cfg/site.jsonc
-		const {schema, suggestions} = describeTable(base, sqlTable, rule('external_references') ?? {}, translate);
+		const {schema, suggestions} = describeTable(base, sqlTable, rule('external_references') ?? {});
 		const one = table.slice(0, -1);
 		const {MODE, FIELDS} = schema;
 		// READONLY: no browsing of the tables that link an account to its votes, opinions or roles
 		const open = ['PUBLIC', 'PUBLISHED'].includes(MODE) || ((MODE == 'READONLY') && !FIELDS.citizen_uuid && !FIELDS.citizen_role);
 		return {
-			base, table, one, tableUp: table.toUpperCase(), oneUp: one.toUpperCase(), schema, suggestions, rule, translate, codes,
+			base, table, one, tableUp: table.toUpperCase(), oneUp: one.toUpperCase(), schema, suggestions, rule, codes,
 			comment: schema.COMMENT.replace(/\s+/g, ' ').trim(),
 			customs: {}, // fragments found, filled by customCode()
 			hasMy: !!schema.MY || !!rule('members'), // can one ask for "my records"?
@@ -213,7 +205,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun
 
 		// A fragment with an error: the API of this database is not written, the old one stays in place
 		const errors = tables.flatMap(t => Object.values(t.customs)).flatMap(hooks => Object.values(hooks)).map(code => code.error).filter(Boolean);
-		const api = phpApi(tables, bodies, translate);
+		const api = phpApi(tables, bodies);
 		if (errors.length) warnings.push(`API ${base} not written, fix this first: ${errors.join(' ; ')}`);
 		else files.push({name: `${folder(base)}/api_json.php`, text: api});
 		files.push({name: `${folder(base)}/.htaccess`, text: htaccessFile(tables, site.extra_rewrites?.[base] ?? [])});
@@ -224,10 +216,20 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun
 		if (firstRun)
 			files.push({name: `${folder(base)}/index.html`, text: indexHtml(openapi.info.title)}, {name: `${folder(base)}/init_api.php`, text: phpInit(base, folder(base))});
 	}
-	if (firstRun) files.push({name: 'index.html', text: homePage(site)});
-	js += jsTables(servers.flatMap(server => server.tables));
+	const allTables = servers.flatMap(server => server.tables);
+	if (firstRun) files.push({name: 'index.html', text: homePage(site)}, ...examplePages(site, allTables));
+	js += jsTables(allTables);
 	files.push({name: site.js_file, text: js});
-	return {files, overview, translations, warnings};
+
+	// The texts of the pages, in each language
+	const missing = {}, groups = textGroups(allTables, codes);
+	for (const language of textLanguages(site))
+	{
+		const file = textsOf(language, groups, site.language ?? 'en', readTexts(textFile(language), texts[textFile(language)]));
+		files.push({name: file.name, text: file.text});
+		if (file.missing) missing[language] = file.missing;
+	}
+	return {files, overview, missing, warnings};
 }
 
 // ONE LINE OF THE OVERVIEW: who can call each method (same conditions as in write_php.js)
@@ -254,7 +256,7 @@ function overviewRow(t, folder) {
 
 // THE HOME PAGE, at the root of the site: lib/home.html with the addresses of the settings.
 function homePage(site) {
-	return LIB_FILES['lib/home.html'].replace('{folder}', site.folder.replaceAll('{base}', '{server}')).replace('{library}', site.js_library).replace('{generated}', site.js_file);
+	return LIB_FILES['lib/home.html'].replace('{folder}', site.folder.replaceAll('{base}', '{server}')).replace('{library}', site.js_library).replace('{generated}', site.js_file).replace('{texts}', textScripts(textLanguages(site)));
 }
 
 // THE PAGE THAT SHOWS THE DOCUMENTATION OF AN API

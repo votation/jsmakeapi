@@ -24,10 +24,9 @@ function needsBraces(info) {
 }
 
 // A NOT NULL field can be missing (it keeps its value, or takes the default one), but null is refused
-function phpRefuseNull({table, one, schema, translate}) {
+function phpRefuseNull({table, one, schema}) {
 	const filled = Object.keys(schema.FIELDS).filter(field => schema.FIELDS[field].NULLABLE == 'NO');
 	if (!filled.length) return '';
-	for (const field of filled) translate(`${table}_${field}_required`);
 	return `\tforeach (${phpArray(filled)} as $field)\n`
 		+ `\t\tif (array_key_exists($field, $${one}) && ($${one}[$field] === null)) http_reply(400, '${table}_'.$field.'_required');\n`;
 }
@@ -89,25 +88,25 @@ function phpPost(t) {
 	php += '//========================================================================\n';
 	php += methodComment(t, 'post', '/*');
 	php += `if (http_method('POST', '${one}')) try {\n`;
-	if (writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
+	if (writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	// Table closed to accounts: the administrator right is checked right away, or after fragment A if it has a rule for accounts (citizen_methods)
-	const adminCheck = writtableByCitizen ? '' : `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 2) http_reply(400, '${t.translate(`permission_denied_to_post_${table}`)}');\n`;
+	const adminCheck = writtableByCitizen ? '' : `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 2) http_reply(400, 'permission_denied_to_post_${table}');\n`;
 	const citizenMethod = (rule('citizen_methods') ?? []).includes('post');
-	if (citizenMethod && !writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
+	if (citizenMethod && !writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	if (!citizenMethod) php += adminCheck;
 
 	// Check that the payload is a $_POST["...table..."] variable named after the table, and valid JSON holding a simple array of keys and values.
-	php += `\t$${one} = is_json($_POST['${one}']) or http_reply(400, '${t.translate(`not_valid_json_for_${table}`)}');\n`;
+	php += `\t$${one} = is_json($_POST['${one}']) or http_reply(400, 'not_valid_json_for_${table}');\n`;
 	php += `\tif (!is_array($${one}) || array_filter($${one}, 'is_array')) http_reply(400, 'not_valid_json_for_${table}'); // simple fields, never a list\n`;
-	if (rule('publishing_status')) php += `\tif (array_key_exists('published', $${one})) http_reply(400, '${t.translate(`${table}_published_is_automatic`)}');\n`;
-	if (rule('process_status')) php += `\tif (in_array($${one}['status'] ?? '', ${phpArray(rule('process_status'))}, true)) http_reply(400, '${t.translate(`${table}_status_is_automatic`)}');\n`;
-	if (rule('admin_status')) php += `\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 2) && in_array($${one}['status'] ?? '', ${phpArray(rule('admin_status'))}, true)) http_reply(400, '${t.translate(`${table}_status_is_for_administrators`)}');\n`;
+	if (rule('publishing_status')) php += `\tif (array_key_exists('published', $${one})) http_reply(400, '${table}_published_is_automatic');\n`;
+	if (rule('process_status')) php += `\tif (in_array($${one}['status'] ?? '', ${phpArray(rule('process_status'))}, true)) http_reply(400, '${table}_status_is_automatic');\n`;
+	if (rule('admin_status')) php += `\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 2) && in_array($${one}['status'] ?? '', ${phpArray(rule('admin_status'))}, true)) http_reply(400, '${table}_status_is_for_administrators');\n`;
 	if (writtableByCitizen && t.adminFields.length)
 	{
 		php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 2)\n\t{\n`;
 		for (const field of t.adminFields)
 			if ((table == 'citizens') && (field == 'status')) php += `\t\t$${one}['status'] = 'NEW';\n`;
-			else php += `\t\tif (array_key_exists('${field}', $${one})) http_reply(400, '${t.translate(`${table}_${field}_is_for_administrators`)}');\n`;
+			else php += `\t\tif (array_key_exists('${field}', $${one})) http_reply(400, '${table}_${field}_is_for_administrators');\n`;
 		php += '\t}\n';
 	}
 	// Between sender and recipient: the account is always the sender, and does not fill the fields of the recipient
@@ -117,7 +116,7 @@ function phpPost(t) {
 		php += `\t\t$${one}['citizen_uuid_from'] = $_CITIZEN['uuid'];\n`;
 		if (rule('party_status')) php += `\t\t$${one}['status'] = 'PENDING';\n`;
 		for (const field of arrayDiff(rule('party_fields').citizen_uuid_to, rule('party_fields').citizen_uuid_from))
-			php += `\t\tif (array_key_exists('${field}', $${one})) http_reply(400, '${t.translate(`${table}_${field}_is_for_recipient`)}');\n`;
+			php += `\t\tif (array_key_exists('${field}', $${one})) http_reply(400, '${table}_${field}_is_for_recipient');\n`;
 		php += '\t}\n';
 	}
 	php += customCode(t, 'post', 'A');
@@ -133,7 +132,6 @@ function phpPost(t) {
 		php += '\tforeach ($requireds as $required)\n';
 		php += `\t\tif (!isset($${one}[$required])) http_reply(400, '${table}_'.$required.'_required');\n`;
 		php += '\n';
-		for (const required of schema.REQUIREDS) t.translate(`${table}_${required}_required`);
 	}
 
 	// Refuse null in a NOT NULL field
@@ -147,29 +145,29 @@ function phpPost(t) {
 
 		// Check the ENUMs
 		if (info.ENUM)
-			php += `\t\tif (!in_array($${one}['${field}'], ${phpEnum(info)}))\n\t\t\thttp_reply(400, '${t.translate(`${table}_${field}_enumnotaccepted`)}');\n`;
+			php += `\t\tif (!in_array($${one}['${field}'], ${phpEnum(info)}))\n\t\t\thttp_reply(400, '${table}_${field}_enumnotaccepted');\n`;
 
 		// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 		if (info.LENGTH)
-			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${t.translate(`${table}_${field}_too_long`)}');\n`;
+			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${table}_${field}_too_long');\n`;
 
 		// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
 		if (info.PATTERN)
-			php += `\t\tif (preg_match(${phpPattern(info)}, $${one}['${field}']) === 0) http_reply(400, '${t.translate(`${table}_${field}_format`)}');\n`;
+			php += `\t\tif (preg_match(${phpPattern(info)}, $${one}['${field}']) === 0) http_reply(400, '${table}_${field}_format');\n`;
 
 		// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
-		if (info.TEST) php += `\t\tif (is_${info.TEST}($${one}['${field}']) === ${['boolean', 'json'].includes(info.TEST) ? 'null' : 'false'}) http_reply(400, '${t.translate(`invalid_${info.TEST}_${table}_${field}`)}');\n`;
+		if (info.TEST) php += `\t\tif (is_${info.TEST}($${one}['${field}']) === ${['boolean', 'json'].includes(info.TEST) ? 'null' : 'false'}) http_reply(400, 'invalid_${info.TEST}_${table}_${field}');\n`;
 
 		// Check the limits of numeric values
 		if (info.CONSTRAINT)
-			php += `\t\tif (!${info.CONSTRAINT.replaceAll(`\`${field}\``, `$${one}['${field}']`)})\n\t\t\thttp_reply(400, '${t.translate(`${table}_${field}_outofrange`)}');\n`;
+			php += `\t\tif (!${info.CONSTRAINT.replaceAll(`\`${field}\``, `$${one}['${field}']`)})\n\t\t\thttp_reply(400, '${table}_${field}_outofrange');\n`;
 
 		// Check the period, for a date marked PAST or FUTURE
 		for (const period of ['past', 'future'])
-			if (info[period.toUpperCase()]) php += `\t\tif (!is_${period}($${one}['${field}'])) http_reply(400, '${t.translate(`${table}_${field}_must_be_${period}`)}');\n`;
+			if (info[period.toUpperCase()]) php += `\t\tif (!is_${period}($${one}['${field}'])) http_reply(400, '${table}_${field}_must_be_${period}');\n`;
 
 		// Check the reference to the other table
-		if (info.REFERENCE) php += `\t\tif (!is_reference('${info.REFERENCE.replaceAll(`${base}.`, '')}', $${one}['${field}'])) http_reply(400, '${t.translate(`invalid_reference_${table}_${field}`)}');\n`;
+		if (info.REFERENCE) php += `\t\tif (!is_reference('${info.REFERENCE.replaceAll(`${base}.`, '')}', $${one}['${field}'])) http_reply(400, 'invalid_reference_${table}_${field}');\n`;
 
 		if (needsBraces(info)) php += '\t}\n';
 	}
@@ -208,25 +206,25 @@ function phpPut(t) {
 	php += '//========================================================================\n';
 	php += methodComment(t, 'put', '/*');
 	php += `if (http_method('PUT', '${one}')) try {\n`;
-	if (writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
+	if (writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	// Table closed to accounts: the administrator right is checked right away, or after fragment A if it has a rule for accounts (citizen_methods)
-	const adminCheck = writtableByCitizen ? '' : `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 3) http_reply(400, '${t.translate(`permission_denied_to_put_${table}`)}');\n`;
+	const adminCheck = writtableByCitizen ? '' : `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 3) http_reply(400, 'permission_denied_to_put_${table}');\n`;
 	const citizenMethod = (rule('citizen_methods') ?? []).includes('put');
-	if (citizenMethod && !writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
+	if (citizenMethod && !writtableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	if (!citizenMethod) php += adminCheck;
 
 	// Check that the payload is a $_PUT["...table..."] variable named after the table, and valid JSON holding a simple array of keys and values.
-	php += `\t$${one} = is_json($_PUT['${one}']) or http_reply(400, '${t.translate(`not_valid_json_for_${table}`)}');\n`;
+	php += `\t$${one} = is_json($_PUT['${one}']) or http_reply(400, 'not_valid_json_for_${table}');\n`;
 	php += `\tif (!is_array($${one}) || array_filter($${one}, 'is_array')) http_reply(400, 'not_valid_json_for_${table}'); // simple fields, never a list\n`;
-	if (rule('publishing_status')) php += `\tif (array_key_exists('published', $${one})) http_reply(400, '${t.translate(`${table}_published_is_automatic`)}');\n`;
+	if (rule('publishing_status')) php += `\tif (array_key_exists('published', $${one})) http_reply(400, '${table}_published_is_automatic');\n`;
 	php += customCode(t, 'put', 'A');
 	if (citizenMethod) php += adminCheck;
 
 	php += '\n';
 
 	// Check the UUID
-	php += `\tif (!isset($${one}['uuid'])) http_reply(400, '${t.translate(`${table}_uuid_missing`)}');\n`;
-	php += `\tif (!is_uuid($${one}['uuid'])) http_reply(400, '${t.translate(`${table}_uuid_malformed`)}');\n`;
+	php += `\tif (!isset($${one}['uuid'])) http_reply(400, '${table}_uuid_missing');\n`;
+	php += `\tif (!is_uuid($${one}['uuid'])) http_reply(400, '${table}_uuid_malformed');\n`;
 
 	// An account only edits its own records (citizens: its own one); without a citizen_uuid field nobody knows who owns the record: refusal
 	if (writtableByCitizen && rule('party_fields'))
@@ -243,9 +241,9 @@ function phpPut(t) {
 				php += `\t\t\tif ($current['status'] == '${status}') $next_status = array_merge($next_status, ${phpArray(nexts)});\n`;
 			php += '\t\t}\n';
 		}
-		php += `\t\tif (!$alloweds) http_reply(400, '${t.translate(`permission_denied_to_put_${table}`)}');\n`;
-		php += `\t\tif (array_diff(array_keys($${one}), array('uuid'), $alloweds)) http_reply(400, '${t.translate(`permission_denied_to_put_this_field_of_${table}`)}');\n`;
-		if (rule('party_status')) php += `\t\tif (array_key_exists('status', $${one}) && !in_array($${one}['status'], $next_status, true)) http_reply(400, '${t.translate(`${table}_status_change_not_allowed`)}');\n`;
+		php += `\t\tif (!$alloweds) http_reply(400, 'permission_denied_to_put_${table}');\n`;
+		php += `\t\tif (array_diff(array_keys($${one}), array('uuid'), $alloweds)) http_reply(400, 'permission_denied_to_put_this_field_of_${table}');\n`;
+		if (rule('party_status')) php += `\t\tif (array_key_exists('status', $${one}) && !in_array($${one}['status'], $next_status, true)) http_reply(400, '${table}_status_change_not_allowed');\n`;
 		php += '\t}\n';
 	}
 	else if (writtableByCitizen)
@@ -254,18 +252,18 @@ function phpPut(t) {
 		php += `\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 3)`;
 		if (ownerField) php += ` && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${table}\` WHERE uuid=? AND ${ownerField}=?', $${one}['uuid'], $_CITIZEN['uuid'] ?? ''))`;
 		else if (members) php += ` && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${members.table}\` WHERE \`${members.record}\`=? AND \`citizen_uuid\`=? AND \`${members.role}\` IN (${sqlTexts(members.writers)})', $${one}['uuid'], $_CITIZEN['uuid']))`;
-		php += `) http_reply(400, '${t.translate(`permission_denied_to_put_${table}`)}');\n`;
+		php += `) http_reply(400, 'permission_denied_to_put_${table}');\n`;
 	}
 
 	// Once this field is filled (publication, validation...), the account can no longer edit the record
 	const frozen = rule('frozen_by');
-	if (writtableByCitizen && frozen) php += `\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 3) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${table}\` WHERE uuid=? AND \`${frozen}\` IS NULL', $${one}['uuid']))) http_reply(400, '${t.translate(`${table}_is_frozen`)}');\n`;
+	if (writtableByCitizen && frozen) php += `\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 3) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${table}\` WHERE uuid=? AND \`${frozen}\` IS NULL', $${one}['uuid']))) http_reply(400, '${table}_is_frozen');\n`;
 
 	if (writtableByCitizen && t.adminFields.length)
 	{
 		php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 3)\n\t{\n`;
 		for (const field of arrayDiff(t.adminFields, rule('self_fields') ?? []))
-			php += `\t\tif (array_key_exists('${field}', $${one})) http_reply(400, '${t.translate(`${table}_${field}_is_for_administrators`)}');\n`;
+			php += `\t\tif (array_key_exists('${field}', $${one})) http_reply(400, '${table}_${field}_is_for_administrators');\n`;
 		php += '\t}\n';
 	}
 
@@ -276,17 +274,17 @@ function phpPut(t) {
 		php += `\t\t$current = mysqli_fetch_assoc(sql_prepared('SELECT \`status\` FROM \`${table}\` WHERE uuid=?', $${one}['uuid']));\n`;
 		php += `\t\t$changes = ($current && ($current['status'] !== $${one}['status'])) ? array($current['status'], $${one}['status']) : array();\n`;
 		php += '\t\tforeach ($changes as $change)\n\t\t{\n';
-		if (rule('process_status')) php += `\t\t\tif (in_array($change, ${phpArray(rule('process_status'))}, true)) http_reply(400, '${t.translate(`${table}_status_is_automatic`)}');\n`;
+		if (rule('process_status')) php += `\t\t\tif (in_array($change, ${phpArray(rule('process_status'))}, true)) http_reply(400, '${table}_status_is_automatic');\n`;
 		// Ways out allowed to the account, for example to resign: CONFIRMED then RESIGN
 		const exits = Object.entries(rule('status_exits') ?? {}).map(([status, nexts]) => ` && !(($current['status'] == '${status}') && in_array($${one}['status'], ${phpArray(nexts)}, true))`).join('');
-		if (rule('admin_status')) php += `\t\t\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 3) && in_array($change, ${phpArray(rule('admin_status'))}, true)${exits}) http_reply(400, '${t.translate(`${table}_status_is_for_administrators`)}');\n`;
+		if (rule('admin_status')) php += `\t\t\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 3) && in_array($change, ${phpArray(rule('admin_status'))}, true)${exits}) http_reply(400, '${table}_status_is_for_administrators');\n`;
 		php += '\t\t}\n\t}\n';
 	}
 
 	// Prevent changes of PERMANENT fields, account uuids, and UUIDs unless EVOLUTIVE
 	for (const [field, info] of Object.entries(schema.FIELDS))
 		if (info.PERMANENT || (field == 'citizen_uuid') || ((info.TEST == 'uuid') && !info.EVOLUTIVE))
-			php += `\tif (isset($${one}['${field}'])) http_reply(400, '${t.translate(`${table}_${field}_is_permanent`)}');\n`;
+			php += `\tif (isset($${one}['${field}'])) http_reply(400, '${table}_${field}_is_permanent');\n`;
 
 	// Refuse null in a NOT NULL field
 	php += phpRefuseNull(t);
@@ -299,29 +297,29 @@ function phpPut(t) {
 
 		// Check the ENUMs
 		if (info.ENUM)
-			php += `\t\tif (!in_array($${one}['${field}'], ${phpEnum(info)}))\n\t\t\thttp_reply(400, '${t.translate(`${table}_${field}_enum_value_not_accepted`)}');\n`;
+			php += `\t\tif (!in_array($${one}['${field}'], ${phpEnum(info)}))\n\t\t\thttp_reply(400, '${table}_${field}_enum_value_not_accepted');\n`;
 
 		// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 		if (info.LENGTH)
-			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${t.translate(`${table}_${field}_value_too_long`)}');\n`;
+			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${table}_${field}_value_too_long');\n`;
 
 		// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
 		if (info.PATTERN)
-			php += `\t\tif (preg_match(${phpPattern(info)}, $${one}['${field}']) === 0) http_reply(400, '${t.translate(`${table}_${field}_format`)}');\n`;
+			php += `\t\tif (preg_match(${phpPattern(info)}, $${one}['${field}']) === 0) http_reply(400, '${table}_${field}_format');\n`;
 
 		// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
-		if (info.TEST) php += `\t\tif (is_${info.TEST}($${one}['${field}']) === ${['boolean', 'json'].includes(info.TEST) ? 'null' : 'false'}) http_reply(400, '${t.translate(`invalid_${info.TEST}_${table}_${field}`)}');\n`;
+		if (info.TEST) php += `\t\tif (is_${info.TEST}($${one}['${field}']) === ${['boolean', 'json'].includes(info.TEST) ? 'null' : 'false'}) http_reply(400, 'invalid_${info.TEST}_${table}_${field}');\n`;
 
 		// Check the limits of numeric values
 		if (info.CONSTRAINT)
-			php += `\t\tif (!${info.CONSTRAINT.replaceAll(`\`${field}\``, `$${one}['${field}']`)})\n\t\t\thttp_reply(400, '${t.translate(`${table}_${field}_outofrange`)}');\n`;
+			php += `\t\tif (!${info.CONSTRAINT.replaceAll(`\`${field}\``, `$${one}['${field}']`)})\n\t\t\thttp_reply(400, '${table}_${field}_outofrange');\n`;
 
 		// Check the period, for a date marked PAST or FUTURE
 		for (const period of ['past', 'future'])
-			if (info[period.toUpperCase()]) php += `\t\tif (!is_${period}($${one}['${field}'])) http_reply(400, '${t.translate(`${table}_${field}_must_be_${period}`)}');\n`;
+			if (info[period.toUpperCase()]) php += `\t\tif (!is_${period}($${one}['${field}'])) http_reply(400, '${table}_${field}_must_be_${period}');\n`;
 
 		// Check the reference to the other table (uuids do not change, unless EVOLUTIVE: see above)
-		if (info.REFERENCE) php += `\t\tif (!is_reference('${info.REFERENCE.replaceAll(`${base}.`, '')}', $${one}['${field}'])) http_reply(400, '${t.translate(`invalid_reference_${table}_${field}`)}');\n`;
+		if (info.REFERENCE) php += `\t\tif (!is_reference('${info.REFERENCE.replaceAll(`${base}.`, '')}', $${one}['${field}'])) http_reply(400, 'invalid_reference_${table}_${field}');\n`;
 
 		if (needsBraces(info)) php += '\t}\n';
 	}
@@ -363,7 +361,7 @@ function phpMy(t) {
 	php += '//========================================================================\n';
 	php += methodComment(t, 'my', '/*');
 	php += `if (http_method('GET', 'my_${table}')) try {\n`;
-	php += `\tif (empty($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
+	php += `\tif (empty($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	php += customCode(t, 'my', 'A');
 	php += customCode(t, 'my', 'B');
 
@@ -415,16 +413,16 @@ function phpGet(t) {
 	php += methodComment(t, 'get', '/*');
 	if (schema.MODE == 'PUBLIC') php += `if (http_method('GET', '${one}') && !$_IS_SEARCH) try {\n`;
 	else php += `if (http_method('GET', '${one}') && !$_IS_SEARCH) try {\n`;
-	if (!readableByVisitor && readableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
-	if (!readableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) http_reply(400, '${t.translate(`permission_denied_to_get_${table}`)}');\n`;
+	if (!readableByVisitor && readableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
+	if (!readableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) http_reply(400, 'permission_denied_to_get_${table}');\n`;
 	// Read then check the UUID asked for
 	php += `\t$${one} = array('uuid' => $_GET['${one}']);\n`;
 	php += customCode(t, 'get', 'A');
-	php += `\tif (!isset($${one}['uuid'])) http_reply(400, '${t.translate(`${table}_uuid_missing`)}');\n`;
-	php += `\tif (!is_uuid($${one}['uuid'])) http_reply(400, '${t.translate(`${table}_uuid_malformed`)}');\n`;
+	php += `\tif (!isset($${one}['uuid'])) http_reply(400, '${table}_uuid_missing');\n`;
+	php += `\tif (!is_uuid($${one}['uuid'])) http_reply(400, '${table}_uuid_malformed');\n`;
 	php += customCode(t, 'get', 'B');
 	php += `\t$${table} = sql_prepared('SELECT * FROM \`${table}\` WHERE uuid=?', $${one}['uuid']);\n`;
-	if (readableByVisitor && schema.FIELDS[visitorField]) php += `\tif (!isset($_CITIZEN['uuid']) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${table}\` WHERE uuid=? AND \`${visitorField}\` IS NOT NULL', $${one}['uuid']))) http_reply(401, '${t.translate('login_required')}');\n`;
+	if (readableByVisitor && schema.FIELDS[visitorField]) php += `\tif (!isset($_CITIZEN['uuid']) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${table}\` WHERE uuid=? AND \`${visitorField}\` IS NOT NULL', $${one}['uuid']))) http_reply(401, 'login_required');\n`;
 	php += `\tif ($${one}=mysqli_fetch_assoc($${table}))\n`;
 	php += '\t{\n';
 	// PUBLISHED: a record that is not published is only read by an administrator, its owner and those who have a role in it (see members in cfg/site.jsonc)
@@ -435,7 +433,7 @@ function phpGet(t) {
 		php += `\t\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) && !isset($${one}['published'])`;
 		for (const owner of schema.MY ?? []) php += ` && ($${one}['${owner}'] !== ($_CITIZEN['uuid'] ?? ''))`;
 		if (members) php += `\n\t\t\t&& !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${members.table}\` WHERE \`${members.record}\`=? AND \`citizen_uuid\`=? AND \`${members.role}\` IN (${sqlTexts([...members.writers, ...members.readers, ...members.guests ?? []])})', $${one}['uuid'], $_CITIZEN['uuid'] ?? ''))`;
-		php += `) http_reply(400, '${t.translate(`permission_denied_to_get_${table}`)}');\n`;
+		php += `) http_reply(400, 'permission_denied_to_get_${table}');\n`;
 	}
 	// Private fields: only for the owner and the administrators; secret fields: for nobody
 	php += `\t\t$${one} = readable_fields($${one}, ${publics}, ${secrets}, ${owners}, ${isAdmin});\n`;
@@ -458,8 +456,8 @@ function phpSearch(t) {
 	php += '//========================================================================\n';
 	php += methodComment(t, 'search', '/*');
 	php += `if (http_method('GET', '${table}')) try {\n`;
-	if (!readableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) http_reply(400, '${t.translate(`permission_denied_to_get_${table}`)}');\n`;
-	else if (!readableByVisitor) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
+	if (!readableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) http_reply(400, 'permission_denied_to_get_${table}');\n`;
+	else if (!readableByVisitor) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	php += customCode(t, 'search', 'A');
 	// PUBLISHED: the records of others only if they are published (none if the table has no published field)
 	let visible = '';
@@ -486,36 +484,36 @@ function phpDelete(t) {
 	php += '//========================================================================\n';
 	php += methodComment(t, 'delete', '/*');
 	php += `if (http_method('DELETE', '${one}')) try {\n`;
-	if (deletableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, '${t.translate('login_required')}');\n`;
-	if (!deletableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 4) http_reply(400, '${t.translate(`permission_denied_to_delete_${table}`)}');\n`;
+	if (deletableByCitizen) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
+	if (!deletableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 4) http_reply(400, 'permission_denied_to_delete_${table}');\n`;
 	// Read then check the UUID asked for
 	php += `\t$${one} = array('uuid' => $_DELETE['${one}']);\n`;
 	php += customCode(t, 'delete', 'A');
-	php += `\tif (!is_uuid($${one}['uuid'])) http_reply(400, '${t.translate(`${table}_uuid_malformed`)}');\n`;
+	php += `\tif (!is_uuid($${one}['uuid'])) http_reply(400, '${table}_uuid_malformed');\n`;
 	php += customCode(t, 'delete', 'B');
 	php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) == 4)`;
 	php += `\t\t$count = sql_prepared('DELETE FROM \`${table}\` WHERE uuid=? LIMIT 1', $${one}['uuid']);\n`;
 	// An account only deletes its own records; without a citizen_uuid field nobody knows who owns the record: refusal
-	if (!schema.FIELDS.citizen_uuid) php += `\telse http_reply(400, '${t.translate(`permission_denied_to_delete_${table}`)}');\n`;
+	if (!schema.FIELDS.citizen_uuid) php += `\telse http_reply(400, 'permission_denied_to_delete_${table}');\n`;
 	else php += `\telse $count = sql_prepared('DELETE FROM \`${table}\` WHERE uuid=? AND citizen_uuid=? LIMIT 1', $${one}['uuid'], $_CITIZEN['uuid']);\n`;
 	// C only if the record has been deleted
 	const afterDelete = customCode(t, 'delete', 'C');
 	if (afterDelete) php += `\tif ($count == 1)\n\t{\n${afterDelete}\t\thttp_reply(200);\n\t}\n`;
 	else php += '\tif($count == 1) http_reply(200);\n';
-	php += `\telse http_reply(400, '${t.translate(`no_${one}_deleted`)}');\n`;
+	php += `\telse http_reply(400, 'no_${one}_deleted');\n`;
 	php += '} catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }\n';
 	php += methodComment(t, 'delete', '*/');
 	return php;
 }
 
 // THE COMPLETE API OF A DATABASE: tables = descriptions of its tables, bodies = the code written for each one
-function phpApi(tables, bodies, translate) {
+function phpApi(tables, bodies) {
 	return `<?php
 include_once('./init_api.php');
 $_IS_SEARCH = (bool)array_intersect(${phpArray(tables.map(t => t.table))}, array_keys($_GET)); // ?tables&field=value
 ${bodies.join('')}
 // UNKNOWN REQUEST: wrong address or wrong parameter name
-http_reply(400, '${translate('unknown_request')}');
+http_reply(400, 'unknown_request');
 
 ?>`;
 }

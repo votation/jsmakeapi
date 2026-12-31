@@ -5,6 +5,7 @@
 /codecustom/
 /files/
 /lib/generated.js
+/lib/lang/
 /*.example.org/
 .env*
 .DS_Store

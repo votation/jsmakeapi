@@ -10,6 +10,8 @@ const project = {
 	codes: {}, // code blocks written by hand, the files of codecustom/: see codes.js
 	changedCodes: new Set(), // those that have not been downloaded since they were changed
 	siteFound: false, // was cfg/site.jsonc in the folder?
+	texts: {}, // translations already written, the files of lib/lang/: see translate.js
+	missing: {}, // number of texts to translate in each language, after generating
 	saved: false, // is it in the local storage?
 	edited: false, // has the structure been changed in the editor?
 	files: [] // last result
@@ -49,6 +51,7 @@ function openProject(files, title = '') {
 	catch (error) { return alert(translateWarning(error.message)); }
 	project.changedCodes.clear();
 	project.codes = Object.fromEntries(files.filter(file => file.name.startsWith('codecustom/')).map(file => [file.name, file.text]));
+	project.texts = Object.fromEntries(files.filter(file => file.name.startsWith('lib/lang/')).map(file => [file.name, file.text]));
 	// Migrations change an existing database: unchecked, because the final structure is usually in the other files
 	project.sql = files.filter(file => file.name.endsWith('.sql')).map(file => ({...file, used: !/migration/i.test(file.name)}));
 	project.siteFound = Boolean(find('cfg/site.jsonc'));
@@ -65,6 +68,7 @@ function readStructure(site, edited = false) {
 	byId('first_run').checked = !project.siteFound; // a folder that has settings is probably a site already installed
 	forgetResult();
 	saveProject();
+	drawSiteLanguages();
 
 	const list = byId('open_list');
 	list.replaceChildren();
@@ -93,7 +97,7 @@ function defaultSite(bases) {
 	"js_file": "lib/generated.js",
 	"js_library": "lib/common.js",
 	"language": "en",
-	"languages": ["en"],
+	"languages": ${JSON.stringify([...new Set(['en', document.documentElement.lang])])},
 	"api_info": {"title": "API {base}", "description": "API {base}", "email": "contact@example.org"},
 	"visitor_tables": {},
 	"admin_fields": {},
@@ -126,8 +130,8 @@ function siteRule(name) {
 // KEEP THE PROJECT in the local storage of the browser: it stays on this computer, and it is there again next time
 const STORAGE = 'jsmakeapi';
 function saveProject() {
-	const {extraPaths, codes, siteFound, edited, responses} = project;
-	const saved = {title: byId('title').value, sql: allSql(), site: byId('site').value, extraPaths, codes, changedCodes: [...project.changedCodes], siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
+	const {extraPaths, codes, texts, siteFound, edited, responses} = project;
+	const saved = {title: byId('title').value, sql: allSql(), site: byId('site').value, extraPaths, codes, texts, changedCodes: [...project.changedCodes], siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
 	try { localStorage.setItem(STORAGE, JSON.stringify(saved)); project.saved = true; }
 	catch { project.saved = false; } // storage full or refused by the browser
 	byId('storage').textContent = project.saved ? T('Saved in the local storage of this browser, on this computer only.') : T('This browser cannot save the project: download your files before leaving.');
@@ -141,8 +145,8 @@ function restoreProject() {
 	try { saved = JSON.parse(localStorage.getItem(STORAGE)); }
 	catch { return; }
 	if (!saved) return;
-	const {extraPaths, codes, changedCodes, siteFound, responses} = saved;
-	Object.assign(project, {extraPaths, codes, changedCodes: new Set(changedCodes), siteFound, responses: responses ?? DEFAULT_RESPONSES, sql: [{name: 'project saved in this browser', text: saved.sql, used: true}]});
+	const {extraPaths, codes, texts, changedCodes, siteFound, responses} = saved;
+	Object.assign(project, {extraPaths, codes, texts: texts ?? {}, changedCodes: new Set(changedCodes), siteFound, responses: responses ?? DEFAULT_RESPONSES, sql: [{name: 'project saved in this browser', text: saved.sql, used: true}]});
 	byId('title').value = saved.title ?? '';
 	readStructure(saved.site, saved.edited);
 	showTab('design');
@@ -158,6 +162,7 @@ function forgetResult() {
 function runGenerator() {
 	forgetResult();
 	if (!generateProject()) return;
+	drawSiteLanguages();
 	overviewShow();
 	showLostCodes();
 }
@@ -176,6 +181,7 @@ function generateProject() {
 			responses: project.responses,
 			extraPaths: project.extraPaths,
 			codes: project.codes,
+			texts: project.texts,
 			firstRun: byId('first_run').checked
 		});
 	}
@@ -183,13 +189,15 @@ function generateProject() {
 	for (const warning of result.warnings) message(translateWarning(warning));
 
 	project.files = result.files;
+	project.missing = result.missing;
+	if (!byId('first_run').checked && !Object.keys(project.texts).length) message(T('This archive replaces the files lib/lang/ of the site. To keep your translations, open the folder of the site first.'));
 	if (!project.siteFound) project.files.push({name: 'cfg/site.jsonc', text: byId('site').value});
 	if (!result.overview.length) return false;
 	// A whole site also needs the shared functions. The empty code blocks are not useful: they are written in this page
 	if (byId('first_run').checked)
 	{
 		project.files = project.files.filter(file => !file.name.startsWith('codecustom/'));
-		for (const name in LIB_FILES) if (name != 'lib/home.html') project.files.push({name, text: LIB_FILES[name]});
+		for (const name in LIB_FILES) if (!/(home|example)\.html$|messages\.json$/.test(name)) project.files.push({name, text: LIB_FILES[name]});
 		// These folders are for you, not for the visitors of the site
 		for (const folder of ['cfg', 'sql', 'codecustom']) project.files.push({name: `${folder}/.htaccess`, text: 'Require all denied\n'});
 	}
@@ -210,7 +218,6 @@ function generateProject() {
 		details.ontoggle = () => { if (details.open && !details.querySelector('pre')) node(details, 'pre', text); };
 	};
 	project.files.filter(file => !file.name.startsWith('codecustom/') || codeText(file.name)).forEach(show);
-	show({name: T('Texts to translate, not in the archive'), text: result.translations.join('\n')});
 	return true;
 }
 
@@ -241,7 +248,7 @@ function download(name, blob) {
 for (const button of document.querySelectorAll('nav button')) button.onclick = () => showTab(button.dataset.tab);
 
 byId('open_folder').onchange = async event => {
-	const useful = /^(.*\.sql|cfg\/(site|site\.example)\.jsonc|cfg\/openapi_(paths|responses)\.json|codecustom\/[^/]+\.php)$/;
+	const useful = /^(.*\.sql|cfg\/(site|site\.example)\.jsonc|cfg\/openapi_(paths|responses)\.json|codecustom\/[^/]+\.php|lib\/lang\/[^/]+\.js)$/;
 	const files = [];
 	const folder = event.target.files[0]?.webkitRelativePath.split('/')[0]; // its name becomes the title of the project
 	for (const file of event.target.files)
@@ -273,6 +280,7 @@ addEventListener('storage', event => {
 	if ((event.key == STORAGE) && event.newValue) alert(T('This project has just been changed in another tab. Reload this tab before going on here, otherwise the work of the other one would be lost.'));
 });
 byId('site').oninput = byId('title').oninput = saveProject;
+byId('site').onchange = () => drawSiteLanguages();
 byId('forget').onclick = () => {
 	if (!mayLoseCodes() || !confirm(T('Delete the project from this browser? Files you have downloaded are not touched.'))) return;
 	localStorage.removeItem(STORAGE);

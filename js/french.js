@@ -2,8 +2,8 @@
 // Une phrase absente d'ici reste en anglais dans la page.
 DICTIONARIES.fr = {
 	// The page
-	'<b>Make your multi-server API in a minute. Free and private.</b><br> Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library. Your schema never leaves your browser, everything is stored in its local storage. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>':
-		'<b>Créez votre API multi-serveurs en une minute. Gratuit et confidentiel.</b><br> Dessinez vos serveurs, vos tables et vos champs, puis récupérez le PHP, les règles de réécriture, la documentation OpenAPI et la bibliothèque JavaScript. Votre schéma ne quitte jamais votre navigateur : tout est gardé dans son stockage local. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Code source sur GitHub</a>',
+	'<b>Make your multi-server API in a minute. Free and private.</b><br> Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages. Your schema never leaves your browser, everything is stored in its local storage. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>':
+		'<b>Créez votre API multi-serveurs en une minute. Gratuit et confidentiel.</b><br> Dessinez vos serveurs, vos tables et vos champs, puis récupérez le PHP, les règles de réécriture, la documentation OpenAPI, la bibliothèque JavaScript, les fichiers de traduction et des pages d'exemple. Votre schéma ne quitte jamais votre navigateur : tout est gardé dans son stockage local. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Code source sur GitHub</a>',
 	'{1}: make your API in a minute': '{1} : créez votre API en une minute',
 	'Project title': 'Titre du projet',
 	'Forget this project': 'Oublier ce projet',
@@ -21,8 +21,8 @@ DICTIONARIES.fr = {
 	'Some .sql files': 'Des fichiers .sql',
 	'The club example': "L'exemple du club",
 	'An empty database': 'Une base vide',
-	'The browser may ask whether to “upload” the files: they stay in this page, on your computer. In a folder, only these files are read: <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>, <code>cfg/openapi_responses.json</code> and <code>codecustom/*.php</code>.':
-		"Le navigateur peut demander s'il faut « importer » les fichiers : ils restent dans cette page, sur votre ordinateur. Dans un dossier, seuls ces fichiers sont lus : <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>, <code>cfg/openapi_responses.json</code> et <code>codecustom/*.php</code>.",
+	'The browser may ask whether to “upload” the files: they stay in this page, on your computer. In a folder, only these files are read: <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>, <code>cfg/openapi_responses.json</code>, <code>codecustom/*.php</code> and <code>lib/lang/*.js</code>.':
+		"Le navigateur peut demander s'il faut « importer » les fichiers : ils restent dans cette page, sur votre ordinateur. Dans un dossier, seuls ces fichiers sont lus : <code>*.sql</code>, <code>cfg/site.jsonc</code>, <code>cfg/openapi_paths.json</code>, <code>cfg/openapi_responses.json</code>, <code>codecustom/*.php</code> et <code>lib/lang/*.js</code>.",
 	'No .sql file found.': 'Aucun fichier .sql trouvé.',
 	'.sql files read': 'Fichiers .sql lus',
 	'Structure found': 'Structure trouvée',
@@ -136,7 +136,6 @@ DICTIONARIES.fr = {
 	'Only the past, today included': "Passé seulement, aujourd'hui compris",
 	'Only the future, today included': "Futur seulement, aujourd'hui compris",
 	'Languages': 'Langues',
-	'Write the codes of the languages: en, fr, es': 'Écrivez les codes des langues : en, fr, es',
 	'languages is spread over several lines in your settings: change it there by hand.': 'languages est écrit sur plusieurs lignes dans vos réglages : modifiez-le là-bas à la main.',
 	'Size': 'Taille',
 	'{1}: {2} letters per language': '{1} : {2} lettres par langue',
@@ -151,7 +150,18 @@ DICTIONARIES.fr = {
 	'{1} files written in this page.': '{1} fichiers écrits dans cette page.',
 	'Files': 'Fichiers',
 	'{1} ({2} lines)': '{1} ({2} lignes)',
-	'Texts to translate, not in the archive': "Textes à traduire, absents de l'archive",
+	'Languages of the site': 'Langues du site',
+	'Add a language': 'Ajouter une langue',
+	'Remove this language': 'Retirer cette langue',
+	'One file of texts per language, in lib/lang/. The first language is used when a text is missing. English and French messages are ready; the names of your tables and fields remain to be translated.': "Un fichier de textes par langue, dans lib/lang/. La première langue sert quand un texte manque. Les messages sont prêts en anglais et en français ; il reste à traduire les noms de vos tables et de vos champs.",
+	'Texts to translate: {1}': 'Textes à traduire : {1}',
+	'1. Copy the request for Claude: {1}': '1. Copier la demande pour Claude : {1}',
+	'Copied: paste it into Claude': 'Copié : collez-la dans Claude',
+	'2. Paste the answer here': '2. Collez la réponse ici',
+	'The request holds the names of your tables and fields, never your data. It only leaves this page if you paste it somewhere.': "La demande contient les noms de vos tables et de vos champs, jamais vos données. Elle ne quitte cette page que si vous la collez quelque part.",
+	'{1} translations added.': '{1} traductions ajoutées.',
+	'Refused, a word between braces has changed: {1}': 'Refusé, un mot entre accolades a changé : {1}',
+	'This archive replaces the files lib/lang/ of the site. To keep your translations, open the folder of the site first.': "Cette archive remplace les fichiers lib/lang/ du site. Pour garder vos traductions, ouvrez d'abord le dossier du site.",
 	'No table found for the database {1}': 'Aucune table trouvée pour la base {1}',
 	'API {1} not written, fix this first: {2}': "API {1} non écrite, corrigez d'abord ceci : {2}",
 	'{1}: invalid JSON ({2})': '{1} : JSON incorrect ({2})',
@@ -159,8 +169,10 @@ DICTIONARIES.fr = {
 	'And then?': 'Et ensuite ?',
 	'<b>Put it online.</b> You need a server with Apache, PHP 8 and MySQL or MariaDB. If you do not want to look after it yourself, choose a managed server, for example at <a href="https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server" target="_blank" rel="noopener noreferrer">Infomaniak</a>.':
 		"<b>Mettez-la en ligne.</b> Il vous faut un serveur avec Apache, PHP 8 et MySQL ou MariaDB. Si vous ne voulez pas l'administrer vous-même, choisissez un serveur managé, par exemple chez <a href=\"https://www.infomaniak.com/en/hosting/dedicated-and-cloud-servers/managed-cloud-server\" target=\"_blank\" rel=\"noopener noreferrer\">Infomaniak</a>.",
-	'<b>Make a beautiful site.</b> Give <code>lib/generated.js</code>, <code>lib/common.js</code> and <code>example/index.html</code> to <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, and describe the pages you want. These files then leave your computer: they contain the names of your tables and fields, but no data and no password.':
-		'<b>Faites un beau site.</b> Donnez <code>lib/generated.js</code>, <code>lib/common.js</code> et <code>example/index.html</code> à <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, et décrivez les pages voulues. Ces fichiers quittent alors votre ordinateur : ils contiennent les noms de vos tables et de vos champs, mais aucune donnée ni mot de passe.',
+	'<b>Make it speak.</b> In the example pages, a button reads each label with the voice of the browser. For a better voice, <code>lib/voice.py</code> makes the sound files with <a href="https://elevenlabs.io" target="_blank" rel="noopener noreferrer">ElevenLabs</a>, a paid service. Run it in a terminal, so that your key never appears in a page.':
+		"<b>Faites-la parler.</b> Dans les pages d'exemple, un bouton lit chaque libellé avec la voix du navigateur. Pour une plus belle voix, <code>lib/voice.py</code> fabrique les fichiers de son avec <a href=\"https://elevenlabs.io\" target=\"_blank\" rel=\"noopener noreferrer\">ElevenLabs</a>, un service payant. Lancez-le dans un terminal : votre clé n'apparaît ainsi jamais dans une page.",
+	'<b>Make a beautiful site.</b> Give <code>lib/generated.js</code>, <code>lib/common.js</code> and a page of <code>example/</code> to <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, and describe the pages you want. These files then leave your computer: they contain the names of your tables and fields, but no data and no password.':
+		'<b>Faites un beau site.</b> Donnez <code>lib/generated.js</code>, <code>lib/common.js</code> et une page de <code>example/</code> à <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a>, et décrivez les pages voulues. Ces fichiers quittent alors votre ordinateur : ils contiennent les noms de vos tables et de vos champs, mais aucune donnée ni mot de passe.',
 
 	// The overview of the methods
 	'Overview: {1} server(s), {2} table(s). Code blocks: {3} integrated, {4} on hold, {5} with errors': "Vue d'ensemble : {1} serveur(s), {2} table(s). Blocs de code : {3} intégrés, {4} en attente, {5} avec une erreur",

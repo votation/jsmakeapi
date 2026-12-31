@@ -165,13 +165,8 @@ function drawDates(box, table, column) {
 
 // The languages of the site, and how long a text can be in each one: the limit of MySQL is in bytes, for all the languages together
 function drawLanguages(box, table, column) {
-	const rule = siteRule('languages');
-	const languages = Array.isArray(rule) && rule.length ? rule : ['en'];
-	formLine(box, 'Languages', 'input', {id: 'field_languages', value: languages.join(', '), spellcheck: false}, value => {
-		const wanted = [...new Set(value.toLowerCase().split(/[\s,;]+/).filter(Boolean))];
-		if (!wanted.length || wanted.some(name => !/^[a-z]{2,3}$/.test(name))) return alert(T('Write the codes of the languages: en, fr, es'));
-		if (!setSiteRule('languages', wanted)) alert(T('languages is spread over several lines in your settings: change it there by hand.'));
-	});
+	const languages = siteLanguages();
+	drawLanguagePicker(box, drawPanel);
 	const sizes = {tinytext: 255, text: 65535, mediumtext: 16777215};
 	// {"en":"..."} takes 8 bytes per language. A letter takes 1 byte, 2 with an accent or in Greek, Cyrillic, Arabic, 3 in Chinese, Japanese, Hindi
 	const room = (type, bytes) => {

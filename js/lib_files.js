@@ -6,6 +6,7 @@ const LIB_FILES = {
 // and, if some fields hold files, where to send them and where to read them:
 //   <script>const FILES = {upload: 'lib/upload.php', folder: 'files'};</script>
 //   <script src="lib/common.js"></script>
+//   <script src="lib/lang/en.js"></script>, one line per language of the site
 //   <script src="lib/generated.js"></script>
 
 //========================================================================
@@ -76,10 +77,76 @@ function readToken() {
 //========================================================================
 // node: element of the page or its id. fields: the FIELDS_... list of the table, in generated.js
 
-// Translated texts: {identifier: 'text'}. Without a translation, the identifier is made readable
+// THE TEXTS OF THE PAGE, in each language: {en: {identifier: 'text'}}. Filled by lib/lang/en.js, lib/lang/fr.js...
+const TEXTS = {};
+// The texts that a page changes for itself: TRANSLATIONS.save = 'Send'
 const TRANSLATIONS = {};
+
+// The text in the language of the page, otherwise in the first language of the site, otherwise in English
+function findText(identifier) {
+	const languages = [document.documentElement.lang, siteLanguages()[0], 'en'];
+	return TRANSLATIONS[identifier] || languages.map(language => TEXTS[language]?.[identifier]).find(Boolean);
+}
+
+// Without any text, the identifier is made readable: outings_day_too_soon gives "outings day too soon"
 function translate(identifier) {
-	return TRANSLATIONS[identifier] ?? String(identifier).split('.').at(-1).replace(/_uuid$/, '').replaceAll('_', ' ');
+	return findText(identifier) ?? fillText(String(identifier)) ?? String(identifier).split('.').at(-1).replace(/_uuid$/, '').replaceAll('_', ' ');
+}
+
+// One text serves all the tables: outings_day_required is found under '{table}_{field}_required', then {field} becomes the name of the field
+function fillText(identifier) {
+	const tables = (typeof TABLES == 'undefined') ? [] : Object.values(TABLES);
+	const oneOf = (part, names) => \`(?<\${part}>\${names.sort((a, b) => b.length - a.length).join('|')})\`;
+	for (const model of Object.keys(TEXTS.en ?? {}).filter(name => name.includes('{')))
+	{
+		const pattern = model.replace('{table}', oneOf('table', tables.map(({table}) => table))).replace('{record}', oneOf('record', tables.map(({record}) => record))).replace('{field}', '(?<field>\\\\w+)');
+		const {table, record, field} = identifier.match(new RegExp(\`^\${pattern}$\`))?.groups ?? {};
+		const target = tables.find(other => ((other.table == table) || (other.record == record)) && (!field || (field in other.fields)));
+		if (!target) continue;
+		const names = {table, record, field: target.fields[field]?.TRANSLATION};
+		return findText(model).replace(/\\{(\\w+)\\}/g, (all, name) => names[name] ? translate(names[name]) : all);
+	}
+}
+
+// A choice of a list (ENUM): its text, or the value itself
+const shownChoice = (info, choice) => findText(\`\${info.TRANSLATION}.\${choice}\`) ?? choice;
+
+// READING ALOUD, if the page says where the sound files are: const VOICE = 'voice';
+// lib/voice.py makes one file per text. Without the file, the voice of the browser reads the text
+const player = new Audio();
+function speak(identifier) {
+	const language = document.documentElement.lang || 'en';
+	const readByBrowser = () => {
+		speechSynthesis.cancel();
+		speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(translate(identifier)), {lang: language}));
+	};
+	speechSynthesis.cancel();
+	player.src = \`\${VOICE}/\${language}/\${identifier.replace(/[^\\w.-]/g, '_')}.mp3\`;
+	player.play().catch(error => { if (error.name != 'AbortError') readByBrowser(); }); // AbortError: another text was asked for in the meantime
+}
+function addVoice(parent, identifier) {
+	const button = addNode(parent, 'button', '🔊', 'voice');
+	Object.assign(button, {type: 'button', title: translate('listen'), onclick: () => speak(identifier)});
+}
+
+// THE LANGUAGE OF THE PAGE: the one chosen last time, otherwise the one of the browser, otherwise the first of the site
+const siteLanguages = () => (typeof LANGUAGES == 'undefined') ? ['en'] : LANGUAGES;
+
+// Add the list of languages, with their flags. Nothing is shown if the site has only one. redraw is called after each change
+function addLanguageChoice(parent, redraw) {
+	const languages = siteLanguages();
+	const wanted = [localStorage.getItem('language'), navigator.language.slice(0, 2), languages[0]];
+	document.documentElement.lang = wanted.find(language => languages.includes(language));
+	if (languages.length < 2) return;
+	const select = addNode(parent, 'select');
+	select.setAttribute('aria-label', 'Language');
+	for (const language of languages) select.append(new Option(\`\${TEXTS[language]?.language_flag ?? ''} \${languageName(language, language)}\`.trim(), language));
+	select.value = document.documentElement.lang;
+	select.onchange = () => {
+		document.documentElement.lang = select.value;
+		localStorage.setItem('language', select.value);
+		redraw();
+	};
 }
 
 // Create an element. textContent and never innerHTML: a text written by another user must not run
@@ -108,6 +175,7 @@ function addValue(parent, tag, field, info, record) {
 	if (!value) node.textContent = value ?? '';
 	else if (info.FILE && fileAddress(value)) addFile(node, value);
 	else if (info.URL && /^https?:\\/\\//i.test(value)) addLink(node, value, value);
+	else if (info.ENUM) node.textContent = shownChoice(info, value);
 	else if (info.CURRENCY || !info.MONEY || !record[field + '_currency']) node.textContent = shownText(info, value);
 	else node.textContent = shownAmount(value, record[field + '_currency']);
 	if (value && Object.keys(info).some(word => word.startsWith('CODE_'))) Object.assign(node.style, {fontFamily: 'monospace', whiteSpace: 'pre-wrap'});
@@ -213,12 +281,13 @@ function showForm(node, table, title, fields, record = {}) {
 }
 
 // Some fields have several controls, one text box per language for example. Only one, given by addInput(), holds the value to send
-const controls = input => [...input.closest('label').querySelectorAll('input, select, textarea, button')];
+const controls = input => [...input.closest('label').querySelectorAll('input, select, textarea, button:not(.voice)')];
 
 // info comes from generated.js: ENUM = possible choices, LENGTH = maximum length, REQUIRED = required, TEST = type,
 // and the words written between brackets in the SQL: MULTILNG, FILE, COLOR, CURRENCY, PHONE, CODE_HTML...
 function addInput(form, field, info, value, editing) {
 	const label = addNode(form, 'label', translate(info.TRANSLATION));
+	if (typeof VOICE != 'undefined') addVoice(label, info.TRANSLATION);
 	const target = linkedTable(info);
 	const code = Object.keys(info).find(word => word.startsWith('CODE_'));
 	const special = target ? () => addLinkInput(label, target, value ?? '')
@@ -231,7 +300,7 @@ function addInput(form, field, info, value, editing) {
 	else if (info.ENUM)
 	{
 		if (!info.REQUIRED && (info.NULLABLE == 'YES')) input.append(new Option('', ''));
-		for (const choice of info.ENUM.split('|')) input.append(new Option(choice, choice));
+		for (const choice of info.ENUM.split('|')) input.append(new Option(shownChoice(info, choice), choice));
 	}
 	else if (input.tagName == 'INPUT') input.type = (field == 'passwd') ? 'password' : ({date: 'date', datetime: 'datetime-local', int: 'number', decimal: 'number', boolean: 'checkbox'}[info.TEST] ?? (info.EMAIL ? 'email' : info.PHONE ? 'tel' : info.URL ? 'url' : 'text'));
 	if (info.DIGITS) input.inputMode = 'numeric'; // the number keyboard of a phone
@@ -267,7 +336,7 @@ function addHidden(label, value) {
 
 // A TEXT IN SEVERAL LANGUAGES: one box per language of the site, stored together as {"en": "Hello", "fr": "Bonjour"}
 function addLanguagesInput(label, value) {
-	const languages = (typeof LANGUAGES == 'undefined') ? ['en'] : LANGUAGES;
+	const languages = siteLanguages();
 	let texts;
 	try { texts = JSON.parse(value) ?? {}; }
 	catch { texts = value ? {[languages[0]]: value} : {}; }
@@ -290,8 +359,9 @@ function addLanguagesInput(label, value) {
 	}
 	return hidden;
 }
-function languageName(code) {
-	try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], {type: 'language'}).of(code); }
+// fr is "French" in an English page. inLanguage: the language to write it in
+function languageName(code, inLanguage = document.documentElement.lang || 'en') {
+	try { return new Intl.DisplayNames([inLanguage], {type: 'language'}).of(code); }
 	catch { return code; }
 }
 
@@ -454,42 +524,9 @@ function checkInput(input, info) {
 // The same rules as the API, to explain a mistake before anything is sent.
 // The API checks everything again: a page can be bypassed, the API cannot.
 
-// The messages. To change or translate one: TRANSLATIONS.check_required = '...'
-// For the format of one field only: TRANSLATIONS['club.citizens.email.format'] = '...'
-const CHECK_MESSAGES = {
-	required: 'This field is required.',
-	choice: 'This choice is not in the list.',
-	length: 'This text is too long: {limit} characters at most.',
-	bytes: 'This text is too long: {limit} bytes at most. A letter takes 1 to 4 bytes.',
-	format: 'This text does not have the expected format.',
-	email: 'Write an e-mail address: name@example.org',
-	phone: 'Write the number with the code of the country: +14155550123',
-	url: 'Write a whole address: https://www.example.org',
-	domain: 'Write a domain name: example.org',
-	digits: 'Write only digits.',
-	color: 'Write a color: #1e90ff',
-	decimals: 'Write {limit} digits at most after the point.',
-	past: 'This date must not be in the future.',
-	future: 'This date must not be in the past.',
-	extension: 'Choose a file of this kind: {limit}.',
-	sending: 'The file is being sent...',
-	remove: 'Remove the file',
-	uuid: 'This is not the identifier of a record.',
-	int: 'Write a whole number.',
-	decimal: 'Write a number.',
-	boolean: 'Answer yes or no.',
-	date: 'This date does not exist.',
-	datetime: 'This date or time does not exist.',
-	search: 'Search by name',
-	nothing: 'Nothing found. Write the whole name, or at least 5 letters of it.',
-	json: 'Write valid JSON, for example {"en": "Hello"}',
-	'>=': 'The minimum is {limit}.',
-	'<=': 'The maximum is {limit}.',
-	'>': 'The value must be greater than {limit}.',
-	'<': 'The value must be less than {limit}.'
-};
+// The messages are the texts check_... of lib/lang/. For the format of one field only, add the text 'club.citizens.email.format'
 function checkMessage(reason, limit = '') {
-	return (TRANSLATIONS['check_' + reason] ?? CHECK_MESSAGES[reason]).replace('{limit}', limit);
+	return translate('check_' + reason).replace('{limit}', limit);
 }
 
 // The check of each type, named by TEST in generated.js
@@ -514,7 +551,7 @@ function checkField(info, value) {
 	// MySQL counts characters in a varchar, and bytes in a text
 	const length = info.BYTES ? new TextEncoder().encode(value).length : [...String(value)].length;
 	if (length > info.LENGTH) return checkMessage(info.BYTES ? 'bytes' : 'length', info.LENGTH);
-	if (info.PATTERN && !matches(info, value)) return TRANSLATIONS[info.TRANSLATION + '.format'] ?? checkMessage(['EMAIL', 'PHONE', 'URL', 'DOMAIN', 'DIGITS', 'COLOR'].find(word => info[word])?.toLowerCase() ?? 'format');
+	if (info.PATTERN && !matches(info, value)) return findText(info.TRANSLATION + '.format') ?? checkMessage(['EMAIL', 'PHONE', 'URL', 'DOMAIN', 'DIGITS', 'COLOR'].find(word => info[word])?.toLowerCase() ?? 'format');
 	if (info.TEST && !CHECK_TYPES[info.TEST](value)) return checkMessage(info.TEST);
 	if (String(value).split('.')[1]?.length > info.DECIMALS) return checkMessage('decimals', info.DECIMALS); // MySQL would round it
 	if (info.PAST && (value > now(value.length))) return checkMessage('past');
@@ -555,6 +592,78 @@ function checkRecord(fields, record) {
 	}
 	return refusals;
 }
+`,
+
+'lib/example.html': `<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>{table}, example page</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<style>
+		body { font: 16px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+		table { border-collapse: collapse; }
+		td, th { padding: 6px 12px; border-bottom: 1px solid #c9c7be; text-align: left; }
+		label { display: block; margin: 10px 0; }
+		label input, label select, label textarea { display: block; }
+		#list { overflow-x: auto; }
+		.voice { margin-left: 6px; border: 0; background: none; cursor: pointer; }
+		.refusal { display: block; color: #a3161b; }
+		[aria-invalid=true] { outline: 2px solid #a3161b; }
+	</style>
+</head>
+<body>
+	<p id="languages"></p>
+	<form id="login">
+		<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
+		<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
+		<button>Log in</button>
+	</form>
+	<p id="message" class="refusal" role="alert"></p>
+	<div id="list"></div>
+	<div id="add"></div>
+
+	<script>
+	const API_BASE = '{folder}/apiV1';
+	const FILES = {upload: '../lib/upload.php', folder: '../files'}; // where the files are sent, and read
+	const VOICE = '../voice'; // adds a button to listen to each label: see lib/voice.py. Remove this line if you do not want it
+	</script>
+	<script src="{library}"></script>
+	{texts}
+	<script src="{generated}"></script>
+	<script>
+	const byId = id => document.getElementById(id);
+	const refuse = answer => { byId('message').textContent = translate(answer.error); };
+
+	// THE LIST of the records
+	function showRecords() {
+		{method}{key}({}, answer => {
+			byId('message').textContent = '';
+			byId('list').replaceChildren();
+			list{key}('list', answer.{table});
+		}, refuse);
+	}
+
+	// THE WHOLE PAGE, drawn again when the account or the language changes
+	function showPage() {
+		const isLogged = Boolean(readToken().sub);
+		byId('login').hidden = isLogged;
+		byId('add').replaceChildren();
+		if (isLogged && {add}) create{key}('add'); // the form, checked before it is sent
+		showRecords();
+	}
+
+	// The form has been filled in: add the record
+	document.addEventListener('record', event => post{key}({{record}: event.detail.record}, showPage, refuse));
+	byId('login').onsubmit = event => {
+		event.preventDefault();
+		login('../lib/login.php', event.target.email.value, event.target.passwd.value, showPage, refuse);
+	};
+	addLanguageChoice(byId('languages'), showPage);
+	showPage();
+	</script>
+</body>
+</html>
 `,
 
 'lib/explorer.js': `// THE HOME PAGE OF THE APIS: choose a table and a method, read the example code, send the request, see the answer
@@ -610,11 +719,13 @@ function showTable(key, method = 'search') {
 	if (key != PAGE.key) PAGE.uuids.clear();
 	Object.assign(PAGE, {key, method: hasMethod(key, method) ? method : 'get'});
 	showMenu();
-	const {server, table, type, read} = TABLES[key];
+	const {server, table, type, read, list} = TABLES[key];
 	const main = byId('main');
 	main.replaceChildren();
 	addNode(main, 'h2', \`\${table}, on the server \${server}\`);
 	addNode(main, 'p', \`\${type ? \`[\${type}] \` : ''}Read by: \${READERS[read]}.\`);
+	// Written by the generator for each table that a page can show
+	if ((type != 'ADMIN') && ((list && hasMethod(key, 'search')) || hasMethod(key, 'my'))) addLink(addNode(main, 'p'), \`example/\${key}.html\`, 'Example page');
 	const methods = addNode(main, 'p');
 	for (const name in EXPLORER_METHODS)
 		if (hasMethod(key, name)) addButton(methods, EXPLORER_METHODS[name][0], () => showTable(key, name), name == PAGE.method ? 'current' : '');
@@ -771,6 +882,7 @@ byId('install').open = location.protocol == 'file:';
 byId('from_disk').hidden = location.protocol != 'file:';
 
 showAccount();
+addLanguageChoice(byId('languages'), () => showTable(PAGE.key, PAGE.method));
 showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLES)[0]);
 `,
 
@@ -811,6 +923,7 @@ showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLE
 <body>
 	<header>
 		<h1>My APIs</h1>
+		<p id="languages"></p>
 		<form id="login">
 			<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
 			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
@@ -843,6 +956,7 @@ showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLE
 	const FILES = {upload: 'lib/upload.php', folder: 'files'};
 	</script>
 	<script src="{library}"></script>
+	{texts}
 	<script src="{generated}"></script>
 	<script src="lib/explorer.js"></script>
 </body>
@@ -1193,6 +1307,411 @@ try {
 } catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
 `,
 
+'lib/messages.json': `{
+	"flags": {
+		"aa": "",
+		"ab": "",
+		"af": "🇿🇦",
+		"ak": "🇬🇭",
+		"am": "🇪🇹",
+		"an": "",
+		"ar": "🇸🇦",
+		"as": "🇮🇳",
+		"av": "",
+		"ay": "🇧🇴",
+		"az": "🇦🇿",
+		"ba": "",
+		"be": "🇧🇾",
+		"bg": "🇧🇬",
+		"bi": "🇻🇺",
+		"bm": "🇲🇱",
+		"bn": "🇧🇩",
+		"bo": "🇨🇳",
+		"br": "",
+		"bs": "🇧🇦",
+		"ca": "🇦🇩",
+		"ce": "🇷🇺",
+		"ch": "🇬🇺",
+		"co": "🇫🇷",
+		"cr": "",
+		"cs": "🇨🇿",
+		"cu": "",
+		"cv": "",
+		"cy": "🏴󠁧󠁢󠁷󠁬󠁳󠁿",
+		"da": "🇩🇰",
+		"de": "🇩🇪",
+		"dv": "🇲🇻",
+		"dz": "🇧🇹",
+		"ee": "🇬🇭",
+		"el": "🇬🇷",
+		"en": "🇬🇧",
+		"eo": "",
+		"es": "🇪🇸",
+		"et": "🇪🇪",
+		"eu": "🇪🇸",
+		"fa": "🇮🇷",
+		"ff": "🇸🇳",
+		"fi": "🇫🇮",
+		"fj": "🇫🇯",
+		"fo": "🇫🇴",
+		"fr": "🇫🇷",
+		"fy": "🇳🇱",
+		"ga": "🇮🇪",
+		"gd": "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+		"gl": "🇪🇸",
+		"gn": "🇵🇾",
+		"gu": "🇮🇳",
+		"gv": "🇮🇲",
+		"ha": "🇳🇬",
+		"he": "🇮🇱",
+		"hi": "🇮🇳",
+		"ho": "",
+		"hr": "🇭🇷",
+		"ht": "🇭🇹",
+		"hu": "🇭🇺",
+		"hy": "🇦🇲",
+		"hz": "",
+		"ia": "",
+		"id": "🇮🇩",
+		"ie": "",
+		"ig": "🇳🇬",
+		"ii": "",
+		"ik": "",
+		"io": "",
+		"is": "🇮🇸",
+		"it": "🇮🇹",
+		"iu": "🇨🇦",
+		"ja": "🇯🇵",
+		"jv": "🇮🇩",
+		"ka": "🇬🇪",
+		"kg": "🇨🇩",
+		"ki": "🇰🇪",
+		"kj": "",
+		"kk": "🇰🇿",
+		"kl": "🇬🇱",
+		"km": "🇰🇭",
+		"kn": "🇮🇳",
+		"ko": "🇰🇷",
+		"kr": "",
+		"ks": "",
+		"ku": "🇮🇶",
+		"kv": "",
+		"kw": "",
+		"ky": "🇰🇬",
+		"la": "",
+		"lb": "🇱🇺",
+		"lg": "🇺🇬",
+		"li": "",
+		"ln": "🇨🇩",
+		"lo": "🇱🇦",
+		"lt": "🇱🇹",
+		"lu": "",
+		"lv": "🇱🇻",
+		"mg": "🇲🇬",
+		"mh": "🇲🇭",
+		"mi": "🇳🇿",
+		"mk": "🇲🇰",
+		"ml": "🇮🇳",
+		"mn": "🇲🇳",
+		"mr": "🇮🇳",
+		"ms": "🇲🇾",
+		"mt": "🇲🇹",
+		"my": "🇲🇲",
+		"na": "🇳🇷",
+		"nb": "🇳🇴",
+		"nd": "🇿🇼",
+		"ne": "🇳🇵",
+		"ng": "",
+		"nl": "🇳🇱",
+		"nn": "🇳🇴",
+		"no": "🇳🇴",
+		"nr": "",
+		"nv": "",
+		"ny": "🇲🇼",
+		"oc": "",
+		"oj": "",
+		"om": "🇪🇹",
+		"or": "🇮🇳",
+		"os": "",
+		"pa": "🇮🇳",
+		"pi": "",
+		"pl": "🇵🇱",
+		"ps": "🇦🇫",
+		"pt": "🇵🇹",
+		"qu": "🇵🇪",
+		"rm": "🇨🇭",
+		"rn": "🇧🇮",
+		"ro": "🇷🇴",
+		"ru": "🇷🇺",
+		"rw": "🇷🇼",
+		"sa": "",
+		"sc": "",
+		"sd": "🇵🇰",
+		"se": "",
+		"sg": "🇨🇫",
+		"si": "🇱🇰",
+		"sk": "🇸🇰",
+		"sl": "🇸🇮",
+		"sm": "🇼🇸",
+		"sn": "🇿🇼",
+		"so": "🇸🇴",
+		"sq": "🇦🇱",
+		"sr": "🇷🇸",
+		"ss": "🇸🇿",
+		"st": "🇱🇸",
+		"su": "🇮🇩",
+		"sv": "🇸🇪",
+		"sw": "🇹🇿",
+		"ta": "🇱🇰",
+		"te": "🇮🇳",
+		"tg": "🇹🇯",
+		"th": "🇹🇭",
+		"ti": "🇪🇷",
+		"tk": "🇹🇲",
+		"tl": "🇵🇭",
+		"tn": "🇧🇼",
+		"to": "🇹🇴",
+		"tr": "🇹🇷",
+		"ts": "🇲🇿",
+		"tt": "",
+		"ty": "🇵🇫",
+		"ug": "",
+		"uk": "🇺🇦",
+		"ur": "🇵🇰",
+		"uz": "🇺🇿",
+		"ve": "",
+		"vi": "🇻🇳",
+		"vo": "",
+		"wa": "",
+		"wo": "🇸🇳",
+		"xh": "🇿🇦",
+		"yi": "",
+		"yo": "🇳🇬",
+		"za": "",
+		"zh": "🇨🇳",
+		"zu": "🇿🇦"
+	},
+	"en": {
+		"save": "Save",
+		"listen": "Listen",
+		"list_{table}": "{table}",
+		"display_{record}": "{record}",
+		"create_{record}": "Add: {record}",
+		"edit_{record}": "Edit: {record}",
+		"check_required": "This field is required.",
+		"check_choice": "This choice is not in the list.",
+		"check_length": "This text is too long: {limit} characters at most.",
+		"check_bytes": "This text is too long: {limit} bytes at most. A letter takes 1 to 4 bytes.",
+		"check_format": "This text does not have the expected format.",
+		"check_email": "Write an e-mail address: name@example.org",
+		"check_phone": "Write the number with the code of the country: +14155550123",
+		"check_url": "Write a whole address: https://www.example.org",
+		"check_domain": "Write a domain name: example.org",
+		"check_digits": "Write only digits.",
+		"check_color": "Write a color: #1e90ff",
+		"check_decimals": "Write {limit} digits at most after the point.",
+		"check_past": "This date must not be in the future.",
+		"check_future": "This date must not be in the past.",
+		"check_extension": "Choose a file of this kind: {limit}.",
+		"check_sending": "The file is being sent...",
+		"check_remove": "Remove the file",
+		"check_uuid": "This is not the identifier of a record.",
+		"check_int": "Write a whole number.",
+		"check_decimal": "Write a number.",
+		"check_boolean": "Answer yes or no.",
+		"check_date": "This date does not exist.",
+		"check_datetime": "This date or time does not exist.",
+		"check_search": "Search by name",
+		"check_nothing": "Nothing found. Write the whole name, or at least 5 letters of it.",
+		"check_json": "Write valid JSON, for example {\\"en\\": \\"Hello\\"}",
+		"check_>=": "The minimum is {limit}.",
+		"check_<=": "The maximum is {limit}.",
+		"check_>": "The value must be greater than {limit}.",
+		"check_<": "The value must be less than {limit}.",
+		"network_error": "The server does not answer.",
+		"login_required": "Log in first.",
+		"invalid_token_login_again": "Your session has ended: log in again.",
+		"wrong_email_or_passwd": "Wrong e-mail or password.",
+		"email_and_passwd_required": "Write your e-mail and your password.",
+		"email_or_token_and_passwd_required": "Write your e-mail, or your password after opening the link.",
+		"invalid_email": "This e-mail address is not valid.",
+		"invalid_or_expired_link": "This link is wrong or too old.",
+		"passwd_too_short": "This password is too short.",
+		"passwd_too_long": "This password is too long.",
+		"mail_not_sent": "The e-mail could not be sent.",
+		"quota_exceeded": "Too many requests: try again later.",
+		"already_exists": "This record already exists.",
+		"still_used_by_another_record": "Another record still uses this one.",
+		"field_required": "A required field is missing.",
+		"unknown_field": "This field does not exist.",
+		"unknown_request": "This request does not exist.",
+		"invalid_value": "A value is not valid.",
+		"value_refused": "A value breaks a rule of the database.",
+		"value_too_long": "A value is too long.",
+		"invalid_search_value": "This value cannot be searched.",
+		"search_criteria_missing": "Say what to search for.",
+		"paging_not_allowed": "This table can only be searched, not browsed.",
+		"invalid_page_or_limit": "This page number or size is not valid.",
+		"invalid_order": "This sort order is not possible.",
+		"file_missing": "No file was received.",
+		"file_too_large": "This file is too large.",
+		"photo_too_large": "This photo has too many pixels.",
+		"file_extension_refused": "This kind of file is refused.",
+		"file_content_refused": "The content of this file is refused.",
+		"file_not_saved": "The file could not be saved.",
+		"too_many_files_today": "Too many files today: try again tomorrow.",
+		"not_valid_json_for_{table}": "The data sent for “{table}” cannot be read.",
+		"{table}_uuid_missing": "“{table}”: the identifier of the record is missing.",
+		"{table}_uuid_malformed": "“{table}”: this is not the identifier of a record.",
+		"{table}_uuid_not_found": "“{table}”: this record does not exist.",
+		"no_{record}_deleted": "Nothing was deleted: “{record}”.",
+		"permission_denied_to_get_{table}": "You may not read this record: “{table}”.",
+		"permission_denied_to_read_{table}": "You may not read “{table}”.",
+		"permission_denied_to_post_{table}": "You may not add to “{table}”.",
+		"permission_denied_to_create_{table}": "You may not add to “{table}”.",
+		"permission_denied_to_put_this_field_of_{table}": "You may not edit this field of “{table}”.",
+		"permission_denied_to_put_{table}": "You may not edit this record: “{table}”.",
+		"permission_denied_to_modify_{table}": "You may not edit “{table}”.",
+		"permission_denied_to_delete_{table}": "You may not delete this record: “{table}”.",
+		"{table}_is_frozen": "“{table}”: this record can no longer be edited.",
+		"{table}_published_is_automatic": "“{table}”: the server fills in the date of publication.",
+		"{table}_status_is_automatic": "“{table}”: the server alone sets this status.",
+		"{table}_status_is_for_administrators": "“{table}”: only an administrator sets this status.",
+		"{table}_status_change_not_allowed": "“{table}”: this change of status is not possible.",
+		"{table}_{field}_required": "“{field}”: this field is required.",
+		"{table}_{field}_value_too_long": "“{field}”: this text is too long.",
+		"{table}_{field}_too_long": "“{field}”: this text is too long.",
+		"{table}_{field}_format": "“{field}”: this text does not have the expected format.",
+		"{table}_{field}_enumnotaccepted": "“{field}”: this choice is not in the list.",
+		"{table}_{field}_enum_value_not_accepted": "“{field}”: this choice is not in the list.",
+		"{table}_{field}_outofrange": "“{field}”: this value is too low or too high.",
+		"{table}_{field}_must_be_past": "“{field}”: this date must not be in the future.",
+		"{table}_{field}_must_be_future": "“{field}”: this date must not be in the past.",
+		"{table}_{field}_is_permanent": "“{field}”: this field never changes once added.",
+		"{table}_{field}_is_secret": "“{field}”: this field is secret.",
+		"{table}_{field}_is_for_administrators": "“{field}”: only an administrator may fill it in.",
+		"{table}_{field}_is_for_recipient": "“{field}”: only the recipient may fill it in.",
+		"invalid_reference_{table}_{field}": "“{field}”: the record it points to does not exist.",
+		"invalid_uuid_{table}_{field}": "“{field}”: this is not the identifier of a record.",
+		"invalid_int_{table}_{field}": "“{field}”: write a whole number.",
+		"invalid_decimal_{table}_{field}": "“{field}”: write a number.",
+		"invalid_boolean_{table}_{field}": "“{field}”: answer yes or no.",
+		"invalid_date_{table}_{field}": "“{field}”: this date does not exist.",
+		"invalid_datetime_{table}_{field}": "“{field}”: this date or time does not exist.",
+		"invalid_json_{table}_{field}": "“{field}”: this is not valid JSON."
+	},
+	"fr": {
+		"save": "Enregistrer",
+		"listen": "Écouter",
+		"list_{table}": "{table}",
+		"display_{record}": "{record}",
+		"create_{record}": "Ajouter : {record}",
+		"edit_{record}": "Modifier : {record}",
+		"check_required": "Ce champ est obligatoire.",
+		"check_choice": "Ce choix n'est pas dans la liste.",
+		"check_length": "Ce texte est trop long : {limit} caractères au plus.",
+		"check_bytes": "Ce texte est trop long : {limit} octets au plus. Une lettre prend de 1 à 4 octets.",
+		"check_format": "Ce texte n'a pas le format attendu.",
+		"check_email": "Écrivez une adresse e-mail : nom@example.org",
+		"check_phone": "Écrivez le numéro avec l'indicatif du pays : +33612345678",
+		"check_url": "Écrivez une adresse complète : https://www.example.org",
+		"check_domain": "Écrivez un nom de domaine : example.org",
+		"check_digits": "Écrivez seulement des chiffres.",
+		"check_color": "Écrivez une couleur : #1e90ff",
+		"check_decimals": "Écrivez {limit} chiffres au plus après la virgule.",
+		"check_past": "Cette date ne doit pas être dans le futur.",
+		"check_future": "Cette date ne doit pas être dans le passé.",
+		"check_extension": "Choisissez un fichier de ce type : {limit}.",
+		"check_sending": "Le fichier est en cours d'envoi...",
+		"check_remove": "Retirer le fichier",
+		"check_uuid": "Ce n'est pas l'identifiant d'une fiche.",
+		"check_int": "Écrivez un nombre entier.",
+		"check_decimal": "Écrivez un nombre.",
+		"check_boolean": "Répondez par oui ou par non.",
+		"check_date": "Cette date n'existe pas.",
+		"check_datetime": "Cette date ou cette heure n'existe pas.",
+		"check_search": "Chercher par nom",
+		"check_nothing": "Rien trouvé. Écrivez le nom entier, ou au moins 5 lettres.",
+		"check_json": "Écrivez du JSON valide, par exemple {\\"fr\\": \\"Bonjour\\"}",
+		"check_>=": "Le minimum est {limit}.",
+		"check_<=": "Le maximum est {limit}.",
+		"check_>": "La valeur doit être supérieure à {limit}.",
+		"check_<": "La valeur doit être inférieure à {limit}.",
+		"network_error": "Le serveur ne répond pas.",
+		"login_required": "Connectez-vous d'abord.",
+		"invalid_token_login_again": "Votre session est terminée : connectez-vous de nouveau.",
+		"wrong_email_or_passwd": "E-mail ou mot de passe incorrect.",
+		"email_and_passwd_required": "Écrivez votre e-mail et votre mot de passe.",
+		"email_or_token_and_passwd_required": "Écrivez votre e-mail, ou votre mot de passe après avoir ouvert le lien.",
+		"invalid_email": "Cette adresse e-mail n'est pas valable.",
+		"invalid_or_expired_link": "Ce lien est incorrect ou trop ancien.",
+		"passwd_too_short": "Ce mot de passe est trop court.",
+		"passwd_too_long": "Ce mot de passe est trop long.",
+		"mail_not_sent": "L'e-mail n'a pas pu être envoyé.",
+		"quota_exceeded": "Trop de demandes : réessayez plus tard.",
+		"already_exists": "Cette fiche existe déjà.",
+		"still_used_by_another_record": "Une autre fiche utilise encore celle-ci.",
+		"field_required": "Un champ obligatoire est vide.",
+		"unknown_field": "Ce champ n'existe pas.",
+		"unknown_request": "Cette demande n'existe pas.",
+		"invalid_value": "Une valeur n'est pas valable.",
+		"value_refused": "Une valeur ne respecte pas une règle de la base.",
+		"value_too_long": "Une valeur est trop longue.",
+		"invalid_search_value": "Cette valeur ne peut pas être cherchée.",
+		"search_criteria_missing": "Précisez ce que vous cherchez.",
+		"paging_not_allowed": "Cette table se consulte par recherche, pas page par page.",
+		"invalid_page_or_limit": "Ce numéro ou cette taille de page n'est pas valable.",
+		"invalid_order": "Ce tri n'est pas possible.",
+		"file_missing": "Aucun fichier n'a été reçu.",
+		"file_too_large": "Ce fichier est trop lourd.",
+		"photo_too_large": "Cette photo a trop de pixels.",
+		"file_extension_refused": "Ce type de fichier est refusé.",
+		"file_content_refused": "Le contenu de ce fichier est refusé.",
+		"file_not_saved": "Le fichier n'a pas pu être enregistré.",
+		"too_many_files_today": "Trop de fichiers aujourd'hui : réessayez demain.",
+		"not_valid_json_for_{table}": "Les données envoyées pour « {table} » sont illisibles.",
+		"{table}_uuid_missing": "« {table} » : il manque l'identifiant de la fiche.",
+		"{table}_uuid_malformed": "« {table} » : ce n'est pas l'identifiant d'une fiche.",
+		"{table}_uuid_not_found": "« {table} » : cette fiche n'existe pas.",
+		"no_{record}_deleted": "Rien n'a été supprimé : « {record} ».",
+		"permission_denied_to_get_{table}": "Vous ne pouvez pas lire cette fiche : « {table} ».",
+		"permission_denied_to_read_{table}": "Vous ne pouvez pas lire « {table} ».",
+		"permission_denied_to_post_{table}": "Vous ne pouvez rien ajouter dans « {table} ».",
+		"permission_denied_to_create_{table}": "Vous ne pouvez rien ajouter dans « {table} ».",
+		"permission_denied_to_put_this_field_of_{table}": "Vous ne pouvez pas modifier ce champ de « {table} ».",
+		"permission_denied_to_put_{table}": "Vous ne pouvez pas modifier cette fiche : « {table} ».",
+		"permission_denied_to_modify_{table}": "Vous ne pouvez pas modifier « {table} ».",
+		"permission_denied_to_delete_{table}": "Vous ne pouvez pas supprimer cette fiche : « {table} ».",
+		"{table}_is_frozen": "« {table} » : cette fiche ne peut plus être modifiée.",
+		"{table}_published_is_automatic": "« {table} » : le serveur remplit la date de publication.",
+		"{table}_status_is_automatic": "« {table} » : seul le serveur donne ce statut.",
+		"{table}_status_is_for_administrators": "« {table} » : seul un administrateur donne ce statut.",
+		"{table}_status_change_not_allowed": "« {table} » : ce changement de statut n'est pas possible.",
+		"{table}_{field}_required": "« {field} » : ce champ est obligatoire.",
+		"{table}_{field}_value_too_long": "« {field} » : ce texte est trop long.",
+		"{table}_{field}_too_long": "« {field} » : ce texte est trop long.",
+		"{table}_{field}_format": "« {field} » : ce texte n'a pas le format attendu.",
+		"{table}_{field}_enumnotaccepted": "« {field} » : ce choix n'est pas dans la liste.",
+		"{table}_{field}_enum_value_not_accepted": "« {field} » : ce choix n'est pas dans la liste.",
+		"{table}_{field}_outofrange": "« {field} » : cette valeur est trop petite ou trop grande.",
+		"{table}_{field}_must_be_past": "« {field} » : cette date ne doit pas être dans le futur.",
+		"{table}_{field}_must_be_future": "« {field} » : cette date ne doit pas être dans le passé.",
+		"{table}_{field}_is_permanent": "« {field} » : ce champ ne change plus une fois ajouté.",
+		"{table}_{field}_is_secret": "« {field} » : ce champ est secret.",
+		"{table}_{field}_is_for_administrators": "« {field} » : seul un administrateur peut le remplir.",
+		"{table}_{field}_is_for_recipient": "« {field} » : seul le destinataire peut le remplir.",
+		"invalid_reference_{table}_{field}": "« {field} » : la fiche liée n'existe pas.",
+		"invalid_uuid_{table}_{field}": "« {field} » : ce n'est pas l'identifiant d'une fiche.",
+		"invalid_int_{table}_{field}": "« {field} » : écrivez un nombre entier.",
+		"invalid_decimal_{table}_{field}": "« {field} » : écrivez un nombre.",
+		"invalid_boolean_{table}_{field}": "« {field} » : répondez par oui ou par non.",
+		"invalid_date_{table}_{field}": "« {field} » : cette date n'existe pas.",
+		"invalid_datetime_{table}_{field}": "« {field} » : cette date ou cette heure n'existe pas.",
+		"invalid_json_{table}_{field}": "« {field} » : ce n'est pas du JSON valide."
+	}
+}
+`,
+
 'lib/setup.php': `<?php
 // PREPARE THE APIS, on the command line only
 //   php lib/setup.php keys                          makes a pair of keys for the tokens
@@ -1410,5 +1929,159 @@ try {
 	$_JSON['file'] = $name;
 	http_reply(200);
 } catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
+`,
+
+'lib/voice.py': `#!/usr/bin/env python3
+"""Read the texts of lib/lang/ aloud with ElevenLabs: one sound file per text, in voice/<language>/
+
+  python3 lib/voice.py --voice Sarah --test        sample: 5 texts per language, in voice/test/
+  python3 lib/voice.py --voice Sarah               everything, in every language
+  python3 lib/voice.py --voice Sarah --languages fr en
+  python3 lib/voice.py --voice Sarah --redo fr/save.mp3
+
+If it stops, run the same command again: only new and changed texts are sent and charged.
+Texts with braces, such as {field}, change each time: the browser reads them.
+
+The API key is read in ELEVENLABS_API_KEY, otherwise asked for (hidden). It is never written on the disk.
+Run this on your computer or in a terminal of the server, never from a page: whoever has the key can spend your credits.
+Python 3.8 or later, nothing to install."""
+import argparse, getpass, json, os, re, sys, threading, urllib.error, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+API = os.environ.get("ELEVENLABS_API_URL", "https://api.elevenlabs.io")
+SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+stop = threading.Event()
+
+
+class Fatal(Exception):
+    pass
+
+
+def read_texts(language):
+    """The texts of lib/lang/<language>.js, which is JSON with lines of comments."""
+    with open(f"{SITE}/lib/lang/{language}.js", encoding="utf-8") as file:
+        text = file.read()
+    texts = json.loads(re.sub(r"^\\s*//.*$", "", text[text.index("= {") + 2:text.rindex("}") + 1], flags=re.M))
+    return {name: text for name, text in texts.items() if text.strip() and "{" not in text and name != "language_flag"}
+
+
+def sound_name(identifier):
+    """The same name as in speak(), in lib/common.js"""
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", identifier) + ".mp3"
+
+
+def call(key, path, body=None):
+    """A request to the API. Tries again if there are too many requests, or if the server or the network fails."""
+    data = json.dumps(body).encode() if body is not None else None
+    for attempt in range(7):
+        if stop.is_set():
+            raise Fatal("stopped")
+        request = urllib.request.Request(API + path, data=data, headers={"xi-api-key": key, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=90) as answer:
+                return answer.read()
+        except urllib.error.HTTPError as error:
+            reason = f"HTTP {error.code}: {error.read().decode('utf-8', 'replace')[:500]}"
+            if error.code != 429 and error.code < 500:
+                raise Fatal(reason)
+        except OSError as error:
+            reason = str(error)
+        stop.wait(min(2 ** attempt, 30))
+    raise Fatal(f"given up after 7 attempts: {reason}")
+
+
+def find_voice(key, name):
+    """The identifier of a voice of your account, from its name."""
+    query = urllib.parse.urlencode({"search": name, "page_size": 100})
+    voices = [voice for voice in json.loads(call(key, "/v2/voices?" + query))["voices"] if re.match(re.escape(name) + r"\\b", voice["name"], re.I)]
+    if len(voices) == 1:
+        return voices[0]["voice_id"]
+    if not voices:
+        raise Fatal(f"no voice called {name} in your account: add it to My Voices, or give --voice-id")
+    raise Fatal("several voices are possible, choose one with --voice-id:\\n" + "\\n".join(f"  {voice['voice_id']}  {voice['name']}" for voice in voices))
+
+
+def write(path, content):
+    """Written apart, then renamed: a file is never left half written."""
+    with open(path + ".tmp", "wb") as file:
+        file.write(content)
+    os.replace(path + ".tmp", path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--voice", help="name of a voice of your account")
+    parser.add_argument("--voice-id")
+    parser.add_argument("--model", default="eleven_v4", help="its languages: https://elevenlabs.io/docs/overview/models")
+    parser.add_argument("--languages", nargs="+", metavar="xx")
+    parser.add_argument("--redo", nargs="+", metavar="fr/save.mp3", default=[])
+    parser.add_argument("--test", action="store_true")
+    parser.add_argument("--parallel", type=int, default=3, help="requests at the same time")
+    parser.add_argument("--yes", action="store_true", help="do not ask before spending credits")
+    options = parser.parse_args()
+    if not (options.voice or options.voice_id):
+        parser.error("choose a voice: --voice or --voice-id")
+
+    # WHAT REMAINS TO BE READ. done.json remembers the text and the voice of each sound file
+    languages = options.languages or sorted(name[:-3] for name in os.listdir(f"{SITE}/lib/lang") if name.endswith(".js"))
+    folder = f"{SITE}/voice" + ("/test" if options.test else "")
+    done, todo = {}, []
+    for language in languages:
+        if not re.fullmatch(r"[\\w-]+", language):
+            raise Fatal(f"{language}: this is not the code of a language")
+        os.makedirs(f"{folder}/{language}", exist_ok=True)
+        try:
+            with open(f"{folder}/{language}/done.json", encoding="utf-8") as file:
+                done[language] = json.load(file)
+        except FileNotFoundError:
+            done[language] = {}
+        texts = list(read_texts(language).items())
+        for name, text in texts[:5] if options.test else texts:
+            path = f"{language}/{sound_name(name)}"
+            mark = [text, options.voice_id or options.voice, options.model]
+            if (path in options.redo) if options.redo else (done[language].get(name) != mark or not os.path.exists(f"{folder}/{path}")):
+                todo.append((language, name, path, mark))
+    print(f"{len(todo)} texts to read, {sum(len(mark[0]) for *_, mark in todo)} characters. ElevenLabs charges them to your account.")
+    if not todo or not (options.yes or input("Go on? (yes/no) ").strip().lower() in ("y", "yes")):
+        return
+
+    key = (os.environ.get("ELEVENLABS_API_KEY") or getpass.getpass("ElevenLabs API key (hidden): ")).strip()
+    voice = options.voice_id or find_voice(key, options.voice)
+
+    def read_aloud(language, name, path, mark):
+        # Without language_code, a short text such as "6" or "date" may be read in the wrong language
+        write(f"{folder}/{path}", call(key, f"/v1/text-to-speech/{urllib.parse.quote(voice)}?output_format=mp3_44100_128",
+                                       {"text": mark[0], "model_id": options.model, "language_code": language}))
+
+    ready, failure = 0, None
+    with ThreadPoolExecutor(options.parallel) as pool:
+        futures = {pool.submit(read_aloud, *task): task for task in todo}
+        try:
+            for future in as_completed(futures):
+                language, name, path, mark = futures[future]
+                try:
+                    future.result()
+                except Exception as error:
+                    if not stop.is_set():
+                        failure = f"{path}: {error}"
+                    stop.set()
+                    continue
+                ready += 1
+                done[language][name] = mark
+                write(f"{folder}/{language}/done.json", json.dumps(done[language], ensure_ascii=False, indent="\\t").encode())
+                if ready % 50 == 0 or ready == len(todo):
+                    print(f"  {ready}/{len(todo)}", flush=True)
+        except KeyboardInterrupt:
+            stop.set()
+            failure = "interrupted"
+    if failure:
+        raise Fatal(f"{failure}\\n{ready} files are ready. Run the same command again: they will not be charged twice.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Fatal as error:
+        sys.exit(f"ERROR: {error}")
 `
 };

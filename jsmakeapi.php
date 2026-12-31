@@ -28,6 +28,9 @@ $_JS_LIBRARY = $_SITE['js_library'];
 $_JS_EXAMPLE = $_SITE['js_example'] ?? array();
 $_API_INFO = $_SITE['api_info'];
 $_LANGUAGE = $_SITE['language'] ?? 'en';
+// Languages of the pages. English is always there: it is the language of last resort
+$TEXT_LANGUAGES = array_values(preg_grep('/^[\w-]+$/', array_unique(array_merge($_SITE['languages'] ?? array($_LANGUAGE), array('en')))));
+$MESSAGES = readjson("./lib/messages.json");
 $EXTRAPATHS = is_file("./cfg/openapi_paths.json") ? readjson("./cfg/openapi_paths.json") : array(); // paths written by hand, per database
 // Optional rules
 $ADMIN_FIELDS = $_SITE['admin_fields'] ?? array();
@@ -77,7 +80,8 @@ const LANGUAGES = {languages};
 // Browse a public table: search{base}_{table}({_page: 2, _limit: 20, _order: '{field}'}, ...). The answer also gives total, page and limit.
 
 EOD;
-$TRANSLATIONS = array();
+$TEXT_GROUPS = array(); // texts of the pages to translate, table by table
+$EXAMPLE_PAGES = array(); // one page per table that a page can show
 $OPENAPIJSON = array();
 $SugExtRef = array();
 $CUSTOMCODES = array(); // Fragments of codecustom/ that are not empty
@@ -177,18 +181,80 @@ function customcode(string $_B, string $_T, string $method, string $hook) {
 	return ($state == 'integrated') ? "	// Start of ".$file."\n".$code."\n	// End of ".$file."\n" : '';
 }
 
-function addtranslation(string $identifier, string $content = '') { // Create the INSERT of the translation, with an identifier and a content in the language of the site, or in English from the identifier
-	global $TRANSLATIONS, $_LANGUAGE;
-	if ($content == '') { $lng = 'en'; $content = str_replace("_", " ", $identifier); } else { $lng = $_LANGUAGE; }
-	$TRANSLATIONS[] = "INSERT INTO `translations`(`uuid`, `identifier`, `content`) VALUES (UUID(), '".$identifier."', '{\"".$lng."\":\"".$content."\"}') ON DUPLICATE KEY UPDATE `content` = '{\"".$lng."\":\"".$content."\"}';";
-	return $identifier;
+// THE TEXTS OF THE PAGES, one file per language: lib/lang/en.js, lib/lang/fr.js... The same as js/write_texts.js
+// The texts already in a file. The part between the braces is JSON, with lines of comments
+function readtexts(string $filename): array {
+	if (!is_file($filename)) return array();
+	$text = file_get_contents($filename);
+	$start = strpos($text, '= {') + 2;
+	$texts = json_decode(preg_replace('/^\s*\/\/.*$/m', '', substr($text, $start, strrpos($text, '}') + 1 - $start)), true);
+	if ($texts === null) die($filename." : JSON incorrect (".json_last_error_msg().")\n");
+	return $texts;
+}
+
+// outings_day_too_soon becomes "Outings day too soon"
+function readablename(string $name): string {
+	return ucfirst(str_replace('_', ' ', preg_replace('/_uuid$/', '', $name)));
+}
+
+// The texts to give for a table: (identifier, text in English, text in the language of the SQL)
+function tabletexts(string $_T, string $_table, array $fields): array {
+	$texts = array(array($_T, readablename($_T), readablename($_T)), array($_table, readablename(preg_replace('/ie$/', 'y', $_table)), readablename($_table)));
+	foreach ($fields as $field => $info)
+	{
+		$comment = $info['COMMENT'] ?? '';
+		$start = strpos($comment, '[');
+		$end = strpos($comment, ']');
+		if (($start !== false) && ($end > $start)) $comment = substr($comment, $end + 2);
+		$texts[] = array($info['TRANSLATION'], readablename($field), $comment ?: readablename($field));
+		if (isset($info['ENUM'])) foreach (enumValues($info) as $choice) $texts[] = array($info['TRANSLATION'].".".$choice, $choice, $choice);
+	}
+	return $texts;
+}
+
+// The file of a language. $known = the texts already written in this file: they are kept
+function textfile(string $language, array $groups, array $known): string {
+	global $MESSAGES, $_LANGUAGE;
+	$done = array();
+	$file = '';
+	$add = function (string $identifier, string $text) use (&$done, &$file) {
+		if (isset($done[$identifier])) return; // two servers can have a table of the same name
+		$done[$identifier] = true;
+		$options = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS;
+		$file .= "	".json_encode($identifier, $options).": ".json_encode($text, $options).",\n";
+	};
+	$file .= "\n	// LANGUAGE\n";
+	$add('language_flag', ($known['language_flag'] ?? '') ?: (($MESSAGES['flags'][$language] ?? '') ?: ' '));
+	$file .= "\n	// MESSAGES\n";
+	foreach (array_keys($MESSAGES['en']) as $identifier) $add($identifier, ($known[$identifier] ?? '') ?: ($MESSAGES[$language][$identifier] ?? ''));
+	foreach ($groups as $title => $texts)
+	{
+		if ($texts) $file .= "\n	// ".$title."\n";
+		foreach ($texts as list($identifier, $english, $sql))
+			$add($identifier, ($known[$identifier] ?? '') ?: ((($language == $_LANGUAGE) ? $sql : '') ?: ($language == 'en' ? $english : '')));
+	}
+	$unused = array_diff_key(array_filter($known), $done);
+	if ($unused) $file .= "\n	// NO LONGER USED\n";
+	foreach ($unused as $identifier => $text) $add($identifier, $text);
+
+	return "// TEXTS OF THE PAGES, language: ".$language."
+// Write the empty texts \"\" and change the others as you like. Leave the names between braces: {field}, {limit}... are filled in by the page.
+// When you generate again, your texts are kept, if the generator can read this file: open the folder of the site first.
+TEXTS['".$language."'] = {".substr($file, 0, -2)."
+};
+";
+}
+
+// The <script> lines that load the texts
+function textscripts(string $path = ''): string {
+	global $TEXT_LANGUAGES;
+	return implode("\n	", array_map(fn($language) => '<script src="'.$path.'lib/lang/'.$language.'.js"></script>', $TEXT_LANGUAGES));
 }
 
 // A NOT NULL field can be missing (it keeps its value, or takes the default one), but null is refused
 function refusenull(string $_table, string $_T, array $fields): string {
 	$filled = array_keys(array_filter($fields, fn($info) => $info['NULLABLE'] == 'NO'));
 	if (!$filled) return "";
-	foreach ($filled as $field) addtranslation($_T."_".$field."_required");
 	return "	foreach (array('".implode("', '", $filled)."') as \$field)\n"
 		."		if (array_key_exists(\$field, \$".$_table.") && (\$".$_table."[\$field] === null)) http_reply(400, '".$_T."_'.\$field.'_required');\n";
 }
@@ -469,13 +535,7 @@ foreach ($_DATABASES as $_B)
 				else if (strpos($column['Field'], 'uuid') && !isset($INFO_SCHEMA[$_B][$_T]['FIELDS'][$column['Field']]['REFERENCE']))
 					$SugExtRef[$_B][$_T][$column['Field']] = str_replace('_uuid', 's', $column['Field']);
 				
-				// Give the text resource to translate
-				$identifier = $_B.".".$_T.".".$column['Field'];
-				if ((strpos($column['Comment'], "[") !== false) && (strpos($column['Comment'], "]") > strpos($column['Comment'], "[") ))
-					$content = addslashes(substr($column['Comment'], strpos($column['Comment'], "]") + 2));
-				else $content = addslashes($column['Comment']);
-				$SQL[$_B][$_T]['FIELDS'][$column['Field']]['TRANSLATION'] = $identifier;
-				addtranslation($identifier, $content);
+				$SQL[$_B][$_T]['FIELDS'][$column['Field']]['TRANSLATION'] = $_B.".".$_T.".".$column['Field'];
 			}
 		}
 	}
@@ -542,27 +602,27 @@ foreach ($_DATABASES as $_B)
 		$PHPBACKEND .= "//========================================================================\n";
 		$PHPBACKEND .= methodcomment($_B, $_T, 'post', '/*');
 		$PHPBACKEND .= "if (http_method('POST', '".$_table."')) try {\n";
-		if ($writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
+		if ($writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 		// Table closed to accounts: the administrator right is checked right away, or after fragment A if it has a rule for accounts (citizen_methods)
-		$admin_check = $writtable_by_citizen ? "" : "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 2) http_reply(400, '".addtranslation("permission_denied_to_post_".$_T)."');\n";
+		$admin_check = $writtable_by_citizen ? "" : "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 2) http_reply(400, '"."permission_denied_to_post_".$_T."');\n";
 		$citizen_method = in_array('post', $CITIZEN_METHODS[$_B][$_T] ?? array());
-		if ($citizen_method && !$writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
+		if ($citizen_method && !$writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 		if (!$citizen_method) $PHPBACKEND .= $admin_check;
 
 		// Check that the payload is a $_POST["...table..."] variable named after the table, and valid JSON holding a simple array of keys and values.
-		$PHPBACKEND .= "	\$".$_table." = is_json(\$_POST['".$_table."']) or http_reply(400, '".addtranslation("not_valid_json_for_".$_T)."');\n";
+		$PHPBACKEND .= "	\$".$_table." = is_json(\$_POST['".$_table."']) or http_reply(400, '"."not_valid_json_for_".$_T."');\n";
 		$PHPBACKEND .= "	if (!is_array(\$".$_table.") || array_filter(\$".$_table.", 'is_array')) http_reply(400, 'not_valid_json_for_".$_T."'); // simple fields, never a list\n";
-		if (isset($PUBLISHING_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (array_key_exists('published', \$".$_table.")) http_reply(400, '".addtranslation($_T."_published_is_automatic")."');\n";
+		if (isset($PUBLISHING_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (array_key_exists('published', \$".$_table.")) http_reply(400, '".$_T."_published_is_automatic"."');\n";
 		// Fields reserved for administrators: those marked READONLY in the SQL, and those of $ADMIN_FIELDS (a new account is always NEW)
 		$admin_fields = array_unique(array_merge($SQL[$_B][$_T]['READONLYS'] ?? array(), $ADMIN_FIELDS[$_B][$_T] ?? array()));
-		if (isset($PROCESS_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (in_array(\$".$_table."['status'] ?? '', array('".implode("', '", $PROCESS_STATUS[$_B][$_T])."'), true)) http_reply(400, '".addtranslation($_T."_status_is_automatic")."');\n";
-		if (isset($ADMIN_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 2) && in_array(\$".$_table."['status'] ?? '', array('".implode("', '", $ADMIN_STATUS[$_B][$_T])."'), true)) http_reply(400, '".addtranslation($_T."_status_is_for_administrators")."');\n";
+		if (isset($PROCESS_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (in_array(\$".$_table."['status'] ?? '', array('".implode("', '", $PROCESS_STATUS[$_B][$_T])."'), true)) http_reply(400, '".$_T."_status_is_automatic"."');\n";
+		if (isset($ADMIN_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 2) && in_array(\$".$_table."['status'] ?? '', array('".implode("', '", $ADMIN_STATUS[$_B][$_T])."'), true)) http_reply(400, '".$_T."_status_is_for_administrators"."');\n";
 		if ($writtable_by_citizen && $admin_fields)
 		{
 			$PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 2)\n	{\n";
 			foreach ($admin_fields as $field)
 				if (($_T == 'citizens') && ($field == 'status')) $PHPBACKEND .= "		\$".$_table."['status'] = 'NEW';\n";
-				else $PHPBACKEND .= "		if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".addtranslation($_T."_".$field."_is_for_administrators")."');\n";
+				else $PHPBACKEND .= "		if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".$_T."_".$field."_is_for_administrators"."');\n";
 			$PHPBACKEND .= "	}\n";
 		}
 		// Between sender and recipient: the account is always the sender, and does not fill the fields of the recipient
@@ -572,7 +632,7 @@ foreach ($_DATABASES as $_B)
 			$PHPBACKEND .= "		\$".$_table."['citizen_uuid_from'] = \$_CITIZEN['uuid'];\n";
 			if (isset($PARTY_STATUS[$_B][$_T])) $PHPBACKEND .= "		\$".$_table."['status'] = 'PENDING';\n";
 			foreach (array_diff($PARTY_FIELDS[$_B][$_T]['citizen_uuid_to'], $PARTY_FIELDS[$_B][$_T]['citizen_uuid_from']) as $field)
-				$PHPBACKEND .= "		if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".addtranslation($_T."_".$field."_is_for_recipient")."');\n";
+				$PHPBACKEND .= "		if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".$_T."_".$field."_is_for_recipient"."');\n";
 			$PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= customcode($_B, $_T, 'post', 'A');
@@ -588,7 +648,6 @@ foreach ($_DATABASES as $_B)
 			$PHPBACKEND .= "	foreach (\$requireds as \$required)\n";
 			$PHPBACKEND .= "		if (!isset(\$".$_table."[\$required])) http_reply(400, '".$_T."_'.\$required.'_required');\n";
 			$PHPBACKEND .= "\n";
-			foreach ($SQL[$_B][$_T]['REQUIREDS'] as $required) addtranslation($_T."_".$required."_required");
 		}
 
 		// Refuse null in a NOT NULL field
@@ -602,30 +661,29 @@ foreach ($_DATABASES as $_B)
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
-				$PHPBACKEND .= "		if (!in_array(\$".$_table."['".$field."'], ".phpEnum($_field_info)."))\n			http_reply(400, '".addtranslation($_T."_".$field."_enumnotaccepted")."');\n";
+				$PHPBACKEND .= "		if (!in_array(\$".$_table."['".$field."'], ".phpEnum($_field_info)."))\n			http_reply(400, '".$_T."_".$field."_enumnotaccepted"."');\n";
 
 			// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 			if (isset($_field_info['LENGTH']))
-				$PHPBACKEND .= "		if (".(str_contains($_field_info['SQLTYPE'], 'char(') ? "mb_strlen" : "strlen")."(\$".$_table."['".$field."']) > ".$_field_info['LENGTH'].") http_reply(400, '".addtranslation($_T."_".$field."_too_long")."');\n";
+				$PHPBACKEND .= "		if (".(str_contains($_field_info['SQLTYPE'], 'char(') ? "mb_strlen" : "strlen")."(\$".$_table."['".$field."']) > ".$_field_info['LENGTH'].") http_reply(400, '".$_T."_".$field."_too_long"."');\n";
 
 			// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
 			if (isset($_field_info['PATTERN']))
-				$PHPBACKEND .= "		if (preg_match(".phppattern($_field_info).", \$".$_table."['".$field."']) === 0) http_reply(400, '".addtranslation($_T."_".$field."_format")."');\n";
+				$PHPBACKEND .= "		if (preg_match(".phppattern($_field_info).", \$".$_table."['".$field."']) === 0) http_reply(400, '".$_T."_".$field."_format"."');\n";
 
 			// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
-			if (isset($_field_info['TEST'])) $PHPBACKEND .= "		if (is_".$_field_info['TEST']."(\$".$_table."['".$field."']) === ".(in_array($_field_info['TEST'], array('boolean', 'json')) ? 'null' : 'false').") http_reply(400, '".addtranslation("invalid_".$_field_info['TEST']."_".$_T."_".$field)."');\n";
-//			else $PHPBACKEND .= "//		if (isset(\$".$_table."['".$field."']) && !is_NOTEST(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_".$_T."_".$field."');\n";
+			if (isset($_field_info['TEST'])) $PHPBACKEND .= "		if (is_".$_field_info['TEST']."(\$".$_table."['".$field."']) === ".(in_array($_field_info['TEST'], array('boolean', 'json')) ? 'null' : 'false').") http_reply(400, '"."invalid_".$_field_info['TEST']."_".$_T."_".$field."');\n";
 
 			// Check the limits of numeric values
 			if (isset($_field_info['CONSTRAINT']))
-				$PHPBACKEND .= "		if (!".str_replace("`".$field."`", "\$".$_table."['".$field."']", $_field_info['CONSTRAINT']).")\n			http_reply(400, '".addtranslation($_T."_".$field."_outofrange")."');\n";
+				$PHPBACKEND .= "		if (!".str_replace("`".$field."`", "\$".$_table."['".$field."']", $_field_info['CONSTRAINT']).")\n			http_reply(400, '".$_T."_".$field."_outofrange"."');\n";
 
 			// Check the period, for a date marked PAST or FUTURE
 			foreach (array('PAST', 'FUTURE') as $period)
-				if (isset($_field_info[$period])) $PHPBACKEND .= "		if (!is_".strtolower($period)."(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation($_T."_".$field."_must_be_".strtolower($period))."');\n";
+				if (isset($_field_info[$period])) $PHPBACKEND .= "		if (!is_".strtolower($period)."(\$".$_table."['".$field."'])) http_reply(400, '".$_T."_".$field."_must_be_".strtolower($period)."');\n";
 
 			// Check the reference to the other table
-			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_reference_".$_T."_".$field)."');\n";
+			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '"."invalid_reference_".$_T."_".$field."');\n";
 
 			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
 		}
@@ -660,25 +718,25 @@ foreach ($_DATABASES as $_B)
 		$PHPBACKEND .= "//========================================================================\n";
 		$PHPBACKEND .= methodcomment($_B, $_T, 'put', '/*');
 		$PHPBACKEND .= "if (http_method('PUT', '".$_table."')) try {\n";
-		if ($writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
+		if ($writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 		// Table closed to accounts: the administrator right is checked right away, or after fragment A if it has a rule for accounts (citizen_methods)
-		$admin_check = $writtable_by_citizen ? "" : "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3) http_reply(400, '".addtranslation("permission_denied_to_put_".$_T)."');\n";
+		$admin_check = $writtable_by_citizen ? "" : "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3) http_reply(400, '"."permission_denied_to_put_".$_T."');\n";
 		$citizen_method = in_array('put', $CITIZEN_METHODS[$_B][$_T] ?? array());
-		if ($citizen_method && !$writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
+		if ($citizen_method && !$writtable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 		if (!$citizen_method) $PHPBACKEND .= $admin_check;
 
 		// Check that the payload is a $_PUT["...table..."] variable named after the table, and valid JSON holding a simple array of keys and values.
-		$PHPBACKEND .= "	\$".$_table." = is_json(\$_PUT['".$_table."']) or http_reply(400, '".addtranslation("not_valid_json_for_".$_T)."');\n";
+		$PHPBACKEND .= "	\$".$_table." = is_json(\$_PUT['".$_table."']) or http_reply(400, '"."not_valid_json_for_".$_T."');\n";
 		$PHPBACKEND .= "	if (!is_array(\$".$_table.") || array_filter(\$".$_table.", 'is_array')) http_reply(400, 'not_valid_json_for_".$_T."'); // simple fields, never a list\n";
-		if (isset($PUBLISHING_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (array_key_exists('published', \$".$_table.")) http_reply(400, '".addtranslation($_T."_published_is_automatic")."');\n";
+		if (isset($PUBLISHING_STATUS[$_B][$_T])) $PHPBACKEND .= "	if (array_key_exists('published', \$".$_table.")) http_reply(400, '".$_T."_published_is_automatic"."');\n";
 		$PHPBACKEND .= customcode($_B, $_T, 'put', 'A');
 		if ($citizen_method) $PHPBACKEND .= $admin_check;
 		
 		$PHPBACKEND .= "\n";
 
 		// Check the UUID
-		$PHPBACKEND .= "	if (!isset(\$".$_table."['uuid'])) http_reply(400, '".addtranslation($_T."_uuid_missing")."');\n";
-		$PHPBACKEND .= "	if (!is_uuid(\$".$_table."['uuid'])) http_reply(400, '".addtranslation($_T."_uuid_malformed")."');\n";
+		$PHPBACKEND .= "	if (!isset(\$".$_table."['uuid'])) http_reply(400, '".$_T."_uuid_missing"."');\n";
+		$PHPBACKEND .= "	if (!is_uuid(\$".$_table."['uuid'])) http_reply(400, '".$_T."_uuid_malformed"."');\n";
 
 		// An account only edits its own records (citizens: its own one); without a citizen_uuid field nobody knows who owns the record: refusal
 		if ($writtable_by_citizen && isset($PARTY_FIELDS[$_B][$_T]))
@@ -695,9 +753,9 @@ foreach ($_DATABASES as $_B)
 					$PHPBACKEND .= "			if (\$current['status'] == '".$status."') \$next_status = array_merge(\$next_status, array('".implode("', '", $nexts)."'));\n";
 				$PHPBACKEND .= "		}\n";
 			}
-			$PHPBACKEND .= "		if (!\$alloweds) http_reply(400, '".addtranslation("permission_denied_to_put_".$_T)."');\n";
-			$PHPBACKEND .= "		if (array_diff(array_keys(\$".$_table."), array('uuid'), \$alloweds)) http_reply(400, '".addtranslation("permission_denied_to_put_this_field_of_".$_T)."');\n";
-			if (isset($PARTY_STATUS[$_B][$_T])) $PHPBACKEND .= "		if (array_key_exists('status', \$".$_table.") && !in_array(\$".$_table."['status'], \$next_status, true)) http_reply(400, '".addtranslation($_T."_status_change_not_allowed")."');\n";
+			$PHPBACKEND .= "		if (!\$alloweds) http_reply(400, '"."permission_denied_to_put_".$_T."');\n";
+			$PHPBACKEND .= "		if (array_diff(array_keys(\$".$_table."), array('uuid'), \$alloweds)) http_reply(400, '"."permission_denied_to_put_this_field_of_".$_T."');\n";
+			if (isset($PARTY_STATUS[$_B][$_T])) $PHPBACKEND .= "		if (array_key_exists('status', \$".$_table.") && !in_array(\$".$_table."['status'], \$next_status, true)) http_reply(400, '".$_T."_status_change_not_allowed"."');\n";
 			$PHPBACKEND .= "	}\n";
 		}
 		else if ($writtable_by_citizen)
@@ -706,18 +764,18 @@ foreach ($_DATABASES as $_B)
 			$PHPBACKEND .= "	if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3)";
 			if ($owner_field) $PHPBACKEND .= " && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$_T."` WHERE uuid=? AND ".$owner_field."=?', \$".$_table."['uuid'], \$_CITIZEN['uuid'] ?? ''))";
 			else if ($members) $PHPBACKEND .= " && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$members['table']."` WHERE `".$members['record']."`=? AND `citizen_uuid`=? AND `".$members['role']."` IN (\\'".implode("\\', \\'", $members['writers'])."\\')', \$".$_table."['uuid'], \$_CITIZEN['uuid']))";
-			$PHPBACKEND .= ") http_reply(400, '".addtranslation("permission_denied_to_put_".$_T)."');\n";
+			$PHPBACKEND .= ") http_reply(400, '"."permission_denied_to_put_".$_T."');\n";
 		}
 
 		// Once this field is filled (publication, validation...), the account can no longer edit the record
 		$frozen = $FROZEN_BY[$_B][$_T] ?? null;
-		if ($writtable_by_citizen && $frozen) $PHPBACKEND .= "	if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$_T."` WHERE uuid=? AND `".$frozen."` IS NULL', \$".$_table."['uuid']))) http_reply(400, '".addtranslation($_T."_is_frozen")."');\n";
+		if ($writtable_by_citizen && $frozen) $PHPBACKEND .= "	if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$_T."` WHERE uuid=? AND `".$frozen."` IS NULL', \$".$_table."['uuid']))) http_reply(400, '".$_T."_is_frozen"."');\n";
 
 		if ($writtable_by_citizen && $admin_fields)
 		{
 			$PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3)\n	{\n";
 			foreach (array_diff($admin_fields, $SELF_FIELDS[$_B][$_T] ?? array()) as $field)
-				$PHPBACKEND .= "		if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".addtranslation($_T."_".$field."_is_for_administrators")."');\n";
+				$PHPBACKEND .= "		if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".$_T."_".$field."_is_for_administrators"."');\n";
 			$PHPBACKEND .= "	}\n";
 		}
 
@@ -728,18 +786,18 @@ foreach ($_DATABASES as $_B)
 			$PHPBACKEND .= "		\$current = mysqli_fetch_assoc(sql_prepared('SELECT `status` FROM `".$_T."` WHERE uuid=?', \$".$_table."['uuid']));\n";
 			$PHPBACKEND .= "		\$changes = (\$current && (\$current['status'] !== \$".$_table."['status'])) ? array(\$current['status'], \$".$_table."['status']) : array();\n";
 			$PHPBACKEND .= "		foreach (\$changes as \$change)\n		{\n";
-			if (isset($PROCESS_STATUS[$_B][$_T])) $PHPBACKEND .= "			if (in_array(\$change, array('".implode("', '", $PROCESS_STATUS[$_B][$_T])."'), true)) http_reply(400, '".addtranslation($_T."_status_is_automatic")."');\n";
+			if (isset($PROCESS_STATUS[$_B][$_T])) $PHPBACKEND .= "			if (in_array(\$change, array('".implode("', '", $PROCESS_STATUS[$_B][$_T])."'), true)) http_reply(400, '".$_T."_status_is_automatic"."');\n";
 			// Ways out allowed to the account, for example to resign: CONFIRMED then RESIGN
 			$exits = "";
 			foreach ($STATUS_EXITS[$_B][$_T] ?? array() as $status => $nexts) $exits .= " && !((\$current['status'] == '".$status."') && in_array(\$".$_table."['status'], array('".implode("', '", $nexts)."'), true))";
-			if (isset($ADMIN_STATUS[$_B][$_T])) $PHPBACKEND .= "			if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3) && in_array(\$change, array('".implode("', '", $ADMIN_STATUS[$_B][$_T])."'), true)".$exits.") http_reply(400, '".addtranslation($_T."_status_is_for_administrators")."');\n";
+			if (isset($ADMIN_STATUS[$_B][$_T])) $PHPBACKEND .= "			if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 3) && in_array(\$change, array('".implode("', '", $ADMIN_STATUS[$_B][$_T])."'), true)".$exits.") http_reply(400, '".$_T."_status_is_for_administrators"."');\n";
 			$PHPBACKEND .= "		}\n	}\n";
 		}
 
 		// Prevent changes of PERMANENT fields, account uuids, and UUIDs unless EVOLUTIVE
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 			if (isset($_field_info['PERMANENT']) || ($field == 'citizen_uuid') || (isset($_field_info['TEST']) && ($_field_info['TEST'] == 'uuid') && !isset($_field_info['EVOLUTIVE'])))
-				$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation($_T."_".$field."_is_permanent")."');\n";
+				$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."'])) http_reply(400, '".$_T."_".$field."_is_permanent"."');\n";
 		
 		// Refuse null in a NOT NULL field
 		$PHPBACKEND .= refusenull($_table, $_T, $SQL[$_B][$_T]['FIELDS']);
@@ -752,30 +810,29 @@ foreach ($_DATABASES as $_B)
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
-				$PHPBACKEND .= "		if (!in_array(\$".$_table."['".$field."'], ".phpEnum($_field_info)."))\n			http_reply(400, '".addtranslation($_T."_".$field."_enum_value_not_accepted")."');\n";
+				$PHPBACKEND .= "		if (!in_array(\$".$_table."['".$field."'], ".phpEnum($_field_info)."))\n			http_reply(400, '".$_T."_".$field."_enum_value_not_accepted"."');\n";
 
 			// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 			if (isset($_field_info['LENGTH']))
-				$PHPBACKEND .= "		if (".(str_contains($_field_info['SQLTYPE'], 'char(') ? "mb_strlen" : "strlen")."(\$".$_table."['".$field."']) > ".$_field_info['LENGTH'].") http_reply(400, '".addtranslation($_T."_".$field."_value_too_long")."');\n";
+				$PHPBACKEND .= "		if (".(str_contains($_field_info['SQLTYPE'], 'char(') ? "mb_strlen" : "strlen")."(\$".$_table."['".$field."']) > ".$_field_info['LENGTH'].") http_reply(400, '".$_T."_".$field."_value_too_long"."');\n";
 
 			// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
 			if (isset($_field_info['PATTERN']))
-				$PHPBACKEND .= "		if (preg_match(".phppattern($_field_info).", \$".$_table."['".$field."']) === 0) http_reply(400, '".addtranslation($_T."_".$field."_format")."');\n";
+				$PHPBACKEND .= "		if (preg_match(".phppattern($_field_info).", \$".$_table."['".$field."']) === 0) http_reply(400, '".$_T."_".$field."_format"."');\n";
 
 			// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
-			if (isset($_field_info['TEST'])) $PHPBACKEND .= "		if (is_".$_field_info['TEST']."(\$".$_table."['".$field."']) === ".(in_array($_field_info['TEST'], array('boolean', 'json')) ? 'null' : 'false').") http_reply(400, '".addtranslation("invalid_".$_field_info['TEST']."_".$_T."_".$field)."');\n";
-//			else $PHPBACKEND .= "//		if (isset(\$".$_table."['".$field."']) && !is_NOTEST(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_".$_T."_".$field)."');\n";
+			if (isset($_field_info['TEST'])) $PHPBACKEND .= "		if (is_".$_field_info['TEST']."(\$".$_table."['".$field."']) === ".(in_array($_field_info['TEST'], array('boolean', 'json')) ? 'null' : 'false').") http_reply(400, '"."invalid_".$_field_info['TEST']."_".$_T."_".$field."');\n";
 
 			// Check the limits of numeric values
 			if (isset($SQL[$_B][$_T]['FIELDS'][$field]['CONSTRAINT']))
-				$PHPBACKEND .= "		if (!".str_replace("`".$field."`", "\$".$_table."['".$field."']", $_field_info['CONSTRAINT']).")\n			http_reply(400, '".addtranslation($_T."_".$field."_outofrange")."');\n";
+				$PHPBACKEND .= "		if (!".str_replace("`".$field."`", "\$".$_table."['".$field."']", $_field_info['CONSTRAINT']).")\n			http_reply(400, '".$_T."_".$field."_outofrange"."');\n";
 
 			// Check the period, for a date marked PAST or FUTURE
 			foreach (array('PAST', 'FUTURE') as $period)
-				if (isset($_field_info[$period])) $PHPBACKEND .= "		if (!is_".strtolower($period)."(\$".$_table."['".$field."'])) http_reply(400, '".addtranslation($_T."_".$field."_must_be_".strtolower($period))."');\n";
+				if (isset($_field_info[$period])) $PHPBACKEND .= "		if (!is_".strtolower($period)."(\$".$_table."['".$field."'])) http_reply(400, '".$_T."_".$field."_must_be_".strtolower($period)."');\n";
 
 			// Check the reference to the other table (uuids do not change, unless EVOLUTIVE: see above)
-			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_reference_".$_T."_".$field)."');\n";
+			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '"."invalid_reference_".$_T."_".$field."');\n";
 
 			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
 		}
@@ -811,7 +868,7 @@ foreach ($_DATABASES as $_B)
 			$PHPBACKEND .= "//========================================================================\n";
 			$PHPBACKEND .= methodcomment($_B, $_T, 'my', '/*');
 			$PHPBACKEND .= "if (http_method('GET', 'my_".$_T."')) try {\n";
-			$PHPBACKEND .= "	if (empty(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
+			$PHPBACKEND .= "	if (empty(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 			$PHPBACKEND .= customcode($_B, $_T, 'my', 'A');
 			$PHPBACKEND .= customcode($_B, $_T, 'my', 'B');
 
@@ -854,13 +911,13 @@ foreach ($_DATABASES as $_B)
 		$PHPBACKEND .= methodcomment($_B, $_T, 'get', '/*');
 		if ($SQL[$_B][$_T]['MODE'] == 'PUBLIC') $PHPBACKEND .= "if (http_method('GET', '".$_table."') && !\$_IS_SEARCH) try {\n";
 		else $PHPBACKEND .= "if (http_method('GET', '".$_table."') && !\$_IS_SEARCH) try {\n";
-		if (!$readable_by_visitor && $readable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
-		if (!$readable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) http_reply(400, '".addtranslation("permission_denied_to_get_".$_T)."');\n";
+		if (!$readable_by_visitor && $readable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
+		if (!$readable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) http_reply(400, '"."permission_denied_to_get_".$_T."');\n";
 		// Read then check the UUID asked for
 		$PHPBACKEND .= "	\$".$_table." = array('uuid' => \$_GET['".$_table."']);\n";
 		$PHPBACKEND .= customcode($_B, $_T, 'get', 'A');
-		$PHPBACKEND .= "	if (!isset(\$".$_table."['uuid'])) http_reply(400, '".addtranslation($_T."_uuid_missing")."');\n";
-		$PHPBACKEND .= "	if (!is_uuid(\$".$_table."['uuid'])) http_reply(400, '".addtranslation($_T."_uuid_malformed")."');\n";
+		$PHPBACKEND .= "	if (!isset(\$".$_table."['uuid'])) http_reply(400, '".$_T."_uuid_missing"."');\n";
+		$PHPBACKEND .= "	if (!is_uuid(\$".$_table."['uuid'])) http_reply(400, '".$_T."_uuid_malformed"."');\n";
 		// Public fields (null = all), secret fields, and fields that name the owner
 		$publics = ($SQL[$_B][$_T]['MODE'] == 'PERSONAL') ? "array('".implode("', '", array_merge(array('uuid'), $SQL[$_B][$_T]['PUBLICS'] ?? array()))."')" : "null";
 		$secrets = isset($SQL[$_B][$_T]['SECRETS']) ? "array('".implode("', '", $SQL[$_B][$_T]['SECRETS'])."')" : "array()";
@@ -869,7 +926,7 @@ foreach ($_DATABASES as $_B)
 		$is_admin = "(\$_ADMINISTRATOR['table_".$_T."'] ?? 0) >= 1";
 		$PHPBACKEND .= customcode($_B, $_T, 'get', 'B');
 		$PHPBACKEND .= "	\$".$_T." = sql_prepared('SELECT * FROM `".$_T."` WHERE uuid=?', \$".$_table."['uuid']);\n";
-		if ($readable_by_visitor && isset($SQL[$_B][$_T]['FIELDS'][$visitor_field])) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid']) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$_T."` WHERE uuid=? AND `".$visitor_field."` IS NOT NULL', \$".$_table."['uuid']))) http_reply(401, '".addtranslation("login_required")."');\n";
+		if ($readable_by_visitor && isset($SQL[$_B][$_T]['FIELDS'][$visitor_field])) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid']) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$_T."` WHERE uuid=? AND `".$visitor_field."` IS NOT NULL', \$".$_table."['uuid']))) http_reply(401, 'login_required');\n";
 		$PHPBACKEND .= "	if (\$".$_table."=mysqli_fetch_assoc(\$".$_T."))\n";
 		$PHPBACKEND .= "	{\n";
 		// PUBLISHED: a record that is not published is only read by an administrator, its owner and those who have a role in it (see members in cfg/site.jsonc)
@@ -879,7 +936,7 @@ foreach ($_DATABASES as $_B)
 			$PHPBACKEND .= "		if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) && !isset(\$".$_table."['published'])";
 			foreach ($SQL[$_B][$_T]['MY'] ?? array() as $owner) $PHPBACKEND .= " && (\$".$_table."['".$owner."'] !== (\$_CITIZEN['uuid'] ?? ''))";
 			if ($members) $PHPBACKEND .= "\n			&& !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$members['table']."` WHERE `".$members['record']."`=? AND `citizen_uuid`=? AND `".$members['role']."` IN (\\'".implode("\\', \\'", array_merge($members['writers'], $members['readers'], $members['guests'] ?? array()))."\\')', \$".$_table."['uuid'], \$_CITIZEN['uuid'] ?? ''))";
-			$PHPBACKEND .= ") http_reply(400, '".addtranslation("permission_denied_to_get_".$_T)."');\n";
+			$PHPBACKEND .= ") http_reply(400, '"."permission_denied_to_get_".$_T."');\n";
 		}
 		// Private fields: only for the owner and the administrators; secret fields: for nobody
 		$PHPBACKEND .= "		\$".$_table." = readable_fields(\$".$_table.", ".$publics.", ".$secrets.", ".$owners.", ".$is_admin.");\n";
@@ -898,8 +955,8 @@ foreach ($_DATABASES as $_B)
 		$PHPBACKEND .= "//========================================================================\n";
 		$PHPBACKEND .= methodcomment($_B, $_T, 'search', '/*');
 		$PHPBACKEND .= "if (http_method('GET', '".$_T."')) try {\n";
-		if (!$readable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) http_reply(400, '".addtranslation("permission_denied_to_get_".$_T)."');\n";
-		else if (!$readable_by_visitor) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
+		if (!$readable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) http_reply(400, '"."permission_denied_to_get_".$_T."');\n";
+		else if (!$readable_by_visitor) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 		$PHPBACKEND .= customcode($_B, $_T, 'search', 'A');
 		// PUBLISHED: the records of others only if they are published (none if the table has no published field)
 		$visible = '';
@@ -928,23 +985,23 @@ foreach ($_DATABASES as $_B)
 		$PHPBACKEND .= "//========================================================================\n";
 		$PHPBACKEND .= methodcomment($_B, $_T, 'delete', '/*');
 		$PHPBACKEND .= "if (http_method('DELETE', '".$_table."')) try {\n";
-		if ($deletable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, '".addtranslation("login_required")."');\n";
-		if (!$deletable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 4) http_reply(400, '".addtranslation("permission_denied_to_delete_".$_T)."');\n";
+		if ($deletable_by_citizen) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
+		if (!$deletable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 4) http_reply(400, '"."permission_denied_to_delete_".$_T."');\n";
 		// Read then check the UUID asked for
 		$PHPBACKEND .= "	\$".$_table." = array('uuid' => \$_DELETE['".$_table."']);\n";
 		$PHPBACKEND .= customcode($_B, $_T, 'delete', 'A');
-		$PHPBACKEND .= "	if (!is_uuid(\$".$_table."['uuid'])) http_reply(400, '".addtranslation($_T."_uuid_malformed")."');\n";
+		$PHPBACKEND .= "	if (!is_uuid(\$".$_table."['uuid'])) http_reply(400, '".$_T."_uuid_malformed"."');\n";
 		$PHPBACKEND .= customcode($_B, $_T, 'delete', 'B');
 		$PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) == 4)";
 		$PHPBACKEND .= "		\$count = sql_prepared('DELETE FROM `".$_T."` WHERE uuid=? LIMIT 1', \$".$_table."['uuid']);\n";
 		// An account only deletes its own records; without a citizen_uuid field nobody knows who owns the record: refusal
-		if (!isset($SQL[$_B][$_T]['FIELDS']['citizen_uuid'])) $PHPBACKEND .= "	else http_reply(400, '".addtranslation("permission_denied_to_delete_".$_T)."');\n";
+		if (!isset($SQL[$_B][$_T]['FIELDS']['citizen_uuid'])) $PHPBACKEND .= "	else http_reply(400, '"."permission_denied_to_delete_".$_T."');\n";
 		else $PHPBACKEND .= "	else \$count = sql_prepared('DELETE FROM `".$_T."` WHERE uuid=? AND citizen_uuid=? LIMIT 1', \$".$_table."['uuid'], \$_CITIZEN['uuid']);\n";
 		// C only if the record has been deleted
 		$after_delete = customcode($_B, $_T, 'delete', 'C');
 		if ($after_delete) $PHPBACKEND .= "	if (\$count == 1)\n	{\n".$after_delete."		http_reply(200);\n	}\n";
 		else $PHPBACKEND .= "	if(\$count == 1) http_reply(200);\n";
-		$PHPBACKEND .= "	else http_reply(400, '".addtranslation("no_".$_table."_deleted")."');\n";
+		$PHPBACKEND .= "	else http_reply(400, '"."no_".$_table."_deleted"."');\n";
 		$PHPBACKEND .= "} catch (Throwable \$e) { http_reply(500, \"L\".\$e->getLine().\":\".\$e); }\n";
 		$PHPBACKEND .= methodcomment($_B, $_T, 'delete', '*/');
 
@@ -1180,10 +1237,10 @@ foreach ($_DATABASES as $_B)
 			$fields[] = "	".$field.": ".filterFieldInfo($_B, $_T, $field, $_field_info);
 		$fields = implode(",\n", $fields);
 
-		$list = addtranslation("list_".$_T);
-		$display = addtranslation("display_".$_table);
-		$create = addtranslation("create_".$_table);
-		$edit = addtranslation("edit_".$_table);
+		$list = "list_".$_T;
+		$display = "display_".$_table;
+		$create = "create_".$_table;
+		$edit = "edit_".$_table;
 
 		$JAVASCRIPT .= <<<EOD
 
@@ -1217,6 +1274,14 @@ function edit$name(node, data) {
 
 EOD;
 
+		$TEXT_GROUPS[$_T." (server ".$_B.")"] = tabletexts($_T, $_table, $SQL[$_B][$_T]['FIELDS']);
+
+		// An example page, if the table can be shown: as a whole, or the records of the account
+		$disabled = $DISABLED_METHODS[$_B][$_T] ?? array();
+		$method = ($listable && !in_array('search', $disabled)) ? 'search' : (($has_my && !in_array('my', $disabled)) ? 'my' : '');
+		if ($method && ($SQL[$_B][$_T]['MODE'] != 'ADMIN'))
+			$EXAMPLE_PAGES[$name] = array('{key}' => $name, '{table}' => $_T, '{record}' => $_table, '{method}' => $method, '{add}' => ($writtable_by_citizen && !in_array('post', $disabled)) ? 'true' : 'false');
+
 		// One line in the list of tables, written at the end of the file
 		$read = $readable_by_visitor ? 'visitor' : ($readable_by_citizen ? 'citizen' : 'admin');
 		$JS_TABLES[] = "	$name: {server: '$_B', table: '$_T', record: '$_table', type: '".$SQL[$_B][$_T]['MODE']."', read: '$read', list: ".($listable ? 'true' : 'false').", fields: FIELDS_$name}";
@@ -1232,7 +1297,7 @@ EOD;
 		foreach ($calls as list($what, $prefix, $method, $path, $level, $action))
 		{
 			if (in_array($prefix, $DISABLED_METHODS[$_B][$_T] ?? array())) continue; // method disabled: no function
-			$check = $level ? "\n	if (adminLevel('table_".$_T."') < ".$level.") alert('permission_denied_to_".$action."_".$_T."');" : "";
+			$check = $level ? "\n	if (adminLevel('table_".$_T."') < ".$level.") alert(translate('permission_denied_to_".$action."_".$_T."'));" : "";
 			$JAVASCRIPT .= <<<EOD
 
 // $what
@@ -1244,7 +1309,7 @@ EOD;
 		}
 	}
 	// No block recognized the request: say so, instead of an empty answer
-	$PHPBACKEND .= "\n// UNKNOWN REQUEST: wrong address or wrong parameter name\nhttp_reply(400, '".addtranslation("unknown_request")."');\n";
+	$PHPBACKEND .= "\n// UNKNOWN REQUEST: wrong address or wrong parameter name\nhttp_reply(400, 'unknown_request');\n";
 	$PHPBACKEND .= "\n?>";
 
 	// Preview of the online page
@@ -1294,13 +1359,29 @@ echo "<h2>JAVASCRIPT : ".$_JS_FILE." <span id='_JAVASCRIPT'></span></h2>";
 echo "<textarea class='MyTextArea' id='JAVASCRIPT' style='width:95%; height:300px; background-color:lightpink;' >".$JAVASCRIPT."</textarea>";
 makefile("./".$_JS_FILE, $JAVASCRIPT);
 
-// The home page of the APIs, only if the site has none
-if (isset($_GET['FILES']) && !is_file("./index.html") && is_file("./lib/home.html"))
-	makefile("./index.html", str_replace(array('{folder}', '{library}', '{generated}'), array(str_replace('{base}', '{server}', $_FOLDER), $_JS_LIBRARY, $_JS_FILE), file_get_contents("./lib/home.html")));
+// The texts of the pages. The refusals of your own code are texts too: http_reply(400, "outings_day_too_soon")
+$refusals = array();
+foreach (glob("./codecustom/*.php") as $filename)
+	if (preg_match_all('/http_reply\(\s*\d+\s*,\s*([\'"])(\w+)\1/', file_get_contents($filename), $found))
+		foreach ($found[2] as $identifier) $refusals[] = array($identifier, readablename($identifier), '');
+$TEXT_GROUPS['Refusals of your code blocks'] = $refusals;
+foreach ($TEXT_LANGUAGES as $language)
+{
+	$filename = "./lib/lang/".$language.".js";
+	$text = textfile($language, $TEXT_GROUPS, readtexts($filename));
+	makefile($filename, $text);
+	echo "<h2>TEXTS : ".$filename."</h2>";
+	echo "<textarea class='MyTextArea' style='width:95%; height:200px; background-color:lightblue;' >".htmlspecialchars($text)."</textarea>";
+}
 
-echo "<h2>TRANSLATIONS : <span id='_TRANSLATIONS'></span></h2>";
-echo "<textarea rows=10 class='MyTextArea' id='TRANSLATIONS' style='width:95%; height:200px; background-color:lightblue;' >".implode("\n", $TRANSLATIONS)."</textarea>";
-//makefile("./sql/translations.sql", implode("\n", $TRANSLATIONS));
+// The home page of the APIs and the example pages, only if the site has none
+$addresses = array('{folder}' => str_replace('{base}', '{server}', $_FOLDER), '{library}' => $_JS_LIBRARY, '{generated}' => $_JS_FILE);
+if (isset($_GET['FILES']) && !is_file("./index.html") && is_file("./lib/home.html"))
+	makefile("./index.html", strtr(file_get_contents("./lib/home.html"), $addresses + array('{texts}' => textscripts())));
+if (isset($_GET['FILES']) && is_file("./lib/example.html"))
+	foreach ($EXAMPLE_PAGES as $name => $values)
+		if (!is_file("./example/".$name.".html"))
+			makefile("./example/".$name.".html", strtr(file_get_contents("./lib/example.html"), $values + array_map(fn($address) => "../".$address, $addresses) + array('{texts}' => textscripts('../'))));
 
 // OVERVIEW: the data, then the JS that shows it at the top of the page
 // T() translates the texts in the page of the JavaScript version. Here they stay in English

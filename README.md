@@ -4,7 +4,7 @@
 
 **Make your multi-server API in a minute. Free and private.**
 
-Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library. Your schema never leaves your browser, everything is stored in its local storage.
+Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages. Your schema never leaves your browser, everything is stored in its local storage.
 
 From the structure of your MySQL databases, this generator writes:
 
@@ -67,7 +67,7 @@ MYSQL_PASSWD=... php jsmakeapi.php FILES > page.html
 
 `example/club.sql` drops the `club` database if it exists, then creates it again.
 
-`FILES` is the first run: it also creates the empty files of `codecustom/`, `index.html` and `init_api.php` in the folder of each API, and the home page if the site has no `index.html`. After that, without `FILES`, only the generated files are rewritten.
+`FILES` is the first run: it also creates the empty files of `codecustom/`, `index.html` and `init_api.php` in the folder of each API, the home page if the site has no `index.html`, and a page in `example/` for each table that can be shown. After that, without `FILES`, only the generated files are rewritten.
 
 This version of the generator needs MySQL 8: MariaDB gives other names to `CHECK` constraints, and some checks would silently disappear.
 
@@ -75,7 +75,7 @@ This version of the generator needs MySQL 8: MariaDB gives other names to `CHECK
 
 ## Run the API
 
-The archive holds the whole site: unzip it on the server, open its `index.html` and follow "Install". With the PHP version, copy the `lib/` folder of this repository into the site first, next to the folder of the API:
+The archive holds the whole site: unzip it on the server, open its `index.html` and follow "Install". With the PHP version, copy the `lib/` folder of this repository (at least `messages.json`, `home.html` and `example.html`) into the site before generating, next to the folder of the API:
 
 | File | Role |
 |---|---|
@@ -84,6 +84,8 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
 | `lib/upload.php` | receives photos and files, checks them and gives them a name |
+| `lib/lang/` | the texts of the pages, one file per language |
+| `lib/voice.py` | on the command line: makes the sound files of the texts with ElevenLabs |
 | `lib/explorer.js`, `lib/home.html` | the home page: documentation, tests and example code. For developers: remove it online if you do not need it |
 | `lib/setup.php` | on the command line: make the token keys, prepare an account, create the folder of the files, hash a password |
 
@@ -156,7 +158,36 @@ MySQL still applies the others when it saves the record, and the API then answer
 
 In a form, a field that points to another table becomes a list of names: the first text field of that table that everyone may read. Put the name first, before the description. Beyond 100 records, or for a table that may only be searched, a search box appears.
 
-`showForm()` checks by itself. If your page has its own form, call `checkRecord(FIELDS_club_outings, record)`: it returns the mistakes, field by field, and nothing if all is well. To change or translate a message: `TRANSLATIONS.check_required = '...'`. For the format of one field: `TRANSLATIONS['club.citizens.email.format'] = '...'`.
+`showForm()` checks by itself. If your page has its own form, call `checkRecord(FIELDS_club_outings, record)`: it returns the mistakes, field by field, and nothing if all is well. The messages are in the files of `lib/lang/`, below.
+
+## Languages of the pages
+
+`languages`, in `cfg/site.jsonc`, lists the languages of the site. In the browser, choose them in a list with their flags. The generator writes one file of texts for each one, `lib/lang/en.js`, `lib/lang/fr.js`..., plus English, the language of last resort:
+
+```js
+	"{table}_{field}_required": "« {field} » : ce champ est obligatoire.",
+	"club.outings.day": "",
+	"outings_day_too_soon": ""
+```
+
+- One message serves all the tables: the page replaces `{table}`, `{record}`, `{field}` and `{limit}`. They exist in English and French, in `lib/messages.json`.
+- Then come the names of your tables, fields and `ENUM` choices, and the refusals of your code blocks. In the language of the SQL (`language`), they are taken from the comments.
+- `""` remains to be translated. Until then, the page shows the first language of the site.
+
+To translate, fill in the files by hand, or let an AI do it: the page writes the request to copy, five languages at a time, and reads the answer you paste. An answer that loses a `{field}` is refused, and a text already written is never replaced. **When you generate again, your texts are kept only if the generator can read them**: open the folder of the site first. For the format of one field, add a text such as `"club.citizens.email.format"`.
+
+A page loads `lib/common.js`, then the files of `lib/lang/`, then `lib/generated.js`. `translate('login_required')` gives a text, and `addLanguageChoice(node, redraw)` adds the list of languages. To change one text in one page: `TRANSLATIONS.save = 'Send'`.
+
+### Reading the texts aloud
+
+With `const VOICE = 'voice';` in the page, forms get a button to listen to each label, and `speak('login_required')` reads any text. The voice of the browser is used, for free, unless you make better ones with [ElevenLabs](https://elevenlabs.io), an online service you pay for:
+
+```bash
+python3 lib/voice.py --voice Sarah --test     # a sample first
+python3 lib/voice.py --voice Sarah            # one .mp3 per text, in voice/<language>/
+```
+
+The script says how many characters it will send, and asks before spending anything. It only sends new and changed texts. The API key is typed hidden or read in `ELEVENLABS_API_KEY`: never write it in a page or in the archive.
 
 ## Add your own code
 

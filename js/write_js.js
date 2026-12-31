@@ -43,10 +43,10 @@ function jsTable(t) {
 	const {base, table, one, tableUp, schema} = t;
 	const name = `${base}_${table}`;
 	const fields = Object.entries(schema.FIELDS).map(([field, info]) => `	${field}: ${jsField(info, t.suggestions[field])}`).join(',\n');
-	const list = t.translate(`list_${table}`);
-	const display = t.translate(`display_${one}`);
-	const create = t.translate(`create_${one}`);
-	const edit = t.translate(`edit_${one}`);
+	const list = `list_${table}`;
+	const display = `display_${one}`;
+	const create = `create_${one}`;
+	const edit = `edit_${one}`;
 
 	let js = `
 
@@ -89,7 +89,7 @@ function edit${name}(node, data) {
 	for (const [what, prefix, method, level, action] of calls)
 	{
 		if (t.disabled.includes(prefix)) continue; // method disabled: no function
-		const check = level ? `\n\tif (adminLevel('table_${table}') < ${level}) alert('permission_denied_to_${action}_${table}');` : '';
+		const check = level ? `\n\tif (adminLevel('table_${table}') < ${level}) alert(translate('permission_denied_to_${action}_${table}'));` : '';
 		js += `
 // ${what}
 function ${prefix}${name}(payload, callbackSuccess, callbackError) {${check}

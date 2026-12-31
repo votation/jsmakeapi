@@ -32,6 +32,7 @@ nav { clear: left; }
 #languages button { padding: 3px 8px; font-size: 13px; }
 #languages svg { width: 20px; height: 12px; vertical-align: -1px; }
 #languages .current { border-color: #0e3d7e; box-shadow: 0 0 0 1px #0e3d7e; }
+.languages button, .languages select { margin: 0 6px 6px 0; padding: 4px 10px; font: inherit; font-size: 14px; border: 1px solid #8a887f; border-radius: 16px; background-color: white; color: inherit; max-width: 100%; }
 #code_reminder { clear: left; padding: 8px 12px; border: 2px solid #a3161b; border-radius: 6px; background-color: white; color: #a3161b; }
 #overview_detail textarea { background-color: #fbfaf7; }
 .code_state { margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-size: 12px; font-weight: normal; background-color: #e6e4dc; }

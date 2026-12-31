@@ -35,6 +35,7 @@
 <body>
 	<header>
 		<h1>My APIs</h1>
+		<p id="languages"></p>
 		<form id="login">
 			<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
 			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
@@ -67,6 +68,7 @@
 	const FILES = {upload: 'lib/upload.php', folder: 'files'};
 	</script>
 	<script src="{library}"></script>
+	{texts}
 	<script src="{generated}"></script>
 	<script src="lib/explorer.js"></script>
 </body>
