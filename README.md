@@ -1,4 +1,4 @@
-<img src="logo.svg" alt="" width="110">
+<img src="logo.svg" alt="" width="130">
 
 # jsmakeapi
 

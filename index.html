@@ -2,32 +2,25 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
+	<!-- icon.svg, written here as text: nothing is loaded -->
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIj48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImdhaSIgY3g9Ii40MiIgY3k9Ii4zOCIgcj0iLjYyIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9Ii42MiIgc3RvcC1jb2xvcj0iI2YxZjhmZiIvPjxzdG9wIG9mZnNldD0iLjg0IiBzdG9wLWNvbG9yPSIjZDVlYWZkIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZDljOWY3Ii8+PC9yYWRpYWxHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InJhaSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzZmYzNmNSIvPjxzdG9wIG9mZnNldD0iLjQiIHN0b3AtY29sb3I9IiNhOTlhZjAiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjZjNhNmNmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNzZkOGMzIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGNpcmNsZSBjeD0iNjAiIGN5PSI2MCIgcj0iNTQiIGZpbGw9InVybCgjZ2FpKSIgc3Ryb2tlPSJ1cmwoI3JhaSkiIHN0cm9rZS13aWR0aD0iOCIvPjxwYXRoIGQ9Ik0xNy44Nzk5OTk5OTk5OTk5OTUgNDguMTIgQTQzLjc0IDQzLjc0IDAgMCAxIDQzLjggMTkuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEzLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDYwIDYwKSBzY2FsZSgyLjcpIiBkPSJNLTQgLTExIEMtMTAgLTExIC02IC0yIC0xMS41IDAgQy02IDIgLTEwIDExIC00IDExIE00IC0xMSBDMTAgLTExIDYgLTIgMTEuNSAwIEM2IDIgMTAgMTEgNCAxMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGY4YTY3IiBzdHJva2Utd2lkdGg9IjQuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==">
 	<title>jsmakeapi: make your API in a minute</title>
 	<meta name="description" content="Make your multi-server API in a minute. Free and private. Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library.">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<!--
 		THE GUARANTEE: this line forbids the browser to send or load anything from this page.
 		Only the files of this folder can be read (script-src and style-src 'self'). No address is open for
-		sending (connect-src, form-action) or for images. To be completely sure: open the page, then go offline.
+		sending (connect-src, form-action). The only image is the icon, written in this page (img-src data:). To be completely sure: open the page, then go offline.
 	-->
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; img-src data:">
 	<link rel="stylesheet" href="js/page.css">
 	<link rel="stylesheet" href="js/designer.css">
 	<link rel="stylesheet" href="js/overview.css">
 </head>
 <body>
 	<header>
-		<!-- The same drawing as logo.svg, written here because the guarantee above forbids images -->
-		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 104" id="logo" aria-hidden="true">
-			<path d="M60 4 C92 4 116 21 116 46 C116 71 92 88 60 88 C54 88 48 87.5 43 86.2 C36 93 26 98 15 99 C21 93 24 86 24 79 C11 71 4 59 4 46 C4 21 28 4 60 4 Z" fill="#0e3d7e"/>
-			<path d="M44 34 L60 60 L76 34 Z" fill="none" stroke="#84b9f3" stroke-width="2.5" stroke-linejoin="round"/>
-			<rect x="23" y="24" width="34" height="19" rx="6" fill="#ffffff"/>
-			<text x="40" y="37.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
-			<rect x="63" y="24" width="34" height="19" rx="6" fill="#ffd166"/>
-			<text x="80" y="37.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
-			<rect x="43" y="53" width="34" height="19" rx="6" fill="#84e0b3"/>
-			<text x="60" y="66.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0e3d7e">API</text>
-		</svg>
+		<!-- The same drawing as logo.svg, written here because the guarantee above forbids to load images -->
+		<svg id="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><radialGradient id="ga" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#fff"/><stop offset=".62" stop-color="#f1f8ff"/><stop offset=".84" stop-color="#d5eafd"/><stop offset="1" stop-color="#d9c9f7"/></radialGradient><linearGradient id="ra" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fc3f5"/><stop offset=".4" stop-color="#a99af0"/><stop offset=".7" stop-color="#f3a6cf"/><stop offset="1" stop-color="#76d8c3"/></linearGradient></defs><circle cx="60" cy="60" r="56" fill="url(#ga)" stroke="url(#ra)" stroke-width="3"/><path d="M16.32 47.68 A45.36 45.36 0 0 1 43.2 18" fill="none" stroke="#fff" stroke-width="5.1" stroke-linecap="round"/><path transform="translate(40 42) scale(1.02)" d="M-3 -9 L-12 0 L-3 9 M2 -5.5 C2 -11 11.5 -11 11.5 -5.5 C11.5 -1 6.7 -1 6.7 3.5 M6.7 9 v.01" fill="none" stroke="#7a4fc4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(80 42) scale(1.02)" d="M-12 6 C-9 -9 5 -10 11 2 M12 -7 L11 2 L2.5 0.5" fill="none" stroke="#1f78d1" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(40 80) scale(1.02)" d="M-4 -11 C-10 -11 -6 -2 -11.5 0 C-6 2 -10 11 -4 11 M4 -11 C10 -11 6 -2 11.5 0 C6 2 10 11 4 11" fill="none" stroke="#0f8a67" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(80 80) scale(1.02)" d="M-3 -9 V4 C-3 10.5 -11 10.5 -11.5 4.5 M10.5 -6 C9 -10.5 2 -10 2 -5 C2 0 11 -1 11 4.5 C11 10.5 3 10.5 1.5 6" fill="none" stroke="#c26a00" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
 		<h1>jsmakeapi</h1>
 		<p><b>Make your multi-server API in a minute. Free and private.</b><br>
 			Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs and JavaScript library. Your schema never leaves your browser, everything is stored in its local storage.</p>
