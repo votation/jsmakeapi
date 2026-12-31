@@ -1450,6 +1450,9 @@ function overviewCell(line, row, method) {
 
 // THE TABLE, with the lines that pass the filters
 function overviewTable() {
+	const all = OVERVIEW.flatMap(row => Object.values(row.codes)).flatMap(hooks => Object.values(hooks));
+	const count = state => all.filter(code => code.state == state).length;
+	document.getElementById('overview_title').textContent = T`Overview: ${new Set(OVERVIEW.map(row => row.base)).size} server(s), ${OVERVIEW.length} table(s). Code blocks: ${count('integrated')} integrated, ${count('waiting')} on hold, ${count('error')} with errors`;
 	const text = document.getElementById('overview_text').value.toLowerCase();
 	const state = document.getElementById('overview_state').value;
 	const rows = OVERVIEW.filter(row => {
@@ -1510,9 +1513,7 @@ function overviewDetail(row, method) {
 function overviewShow() {
 	const box = document.getElementById('overview');
 	box.replaceChildren();
-	const codes = OVERVIEW.flatMap(row => Object.values(row.codes)).flatMap(hooks => Object.values(hooks));
-	const count = state => codes.filter(code => code.state == state).length;
-	overviewNode(box, 'h2', T`Overview: ${new Set(OVERVIEW.map(row => row.base)).size} server(s), ${OVERVIEW.length} table(s). Code blocks: ${count('integrated')} integrated, ${count('waiting')} on hold, ${count('error')} with errors`);
+	overviewNode(box, 'h2').id = 'overview_title';
 
 	const filters = overviewNode(box, 'p');
 	const text = overviewNode(filters, 'input');
