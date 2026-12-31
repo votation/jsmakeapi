@@ -142,7 +142,8 @@ Rights are set in the SQL comments, between square brackets.
 | `[EVOLUTIVE]` | a link (`..._uuid`) that may change, otherwise it is permanent |
 | `[MULTILNG]` | text in several languages, in JSON: the form shows one box per language of `languages`, in `cfg/site.jsonc` |
 | `[PAST]`, `[FUTURE]` | a date that must be past, or to come, today included |
-| `[EMAIL]`, `[PHONE]`, `[URL]`, `[DOMAIN]`, `[DIGITS]`, `[COLOR]` | what the text holds: the form shows the right control and explains mistakes. The check itself is the `CHECK` of the field |
+| `[EMAIL]`, `[URL]`, `[DOMAIN]`, `[DIGITS]`, `[COLOR]` | what the text holds: the form shows the right control and explains mistakes. The check itself is the `CHECK` of the field |
+| `[PHONE]` | an international number, saved as `+33612345678`. The form shows the list of countries with their flags, and visitors write the number as they are used to (`06 12 34 56 78`, `+41 79...`, `0033 6...`): the country follows the number, and a wrong length is pointed out without blocking. The first country is the one of the browser's language, or `const PHONE_COUNTRY = 'CH';` in your page |
 | `[MONEY]` | an amount. Its currency is in the field of the same name followed by `_currency`, marked `[CURRENCY]`: `price` and `price_currency` |
 | `[CODE_HTML]`, `[CODE_JSON]`, `[CODE_CSS]`... | code, always shown as text and never run |
 | `[FILE]` | the name of a file received by `lib/upload.php` |
