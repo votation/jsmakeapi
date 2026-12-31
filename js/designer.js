@@ -212,10 +212,20 @@ function linkTables(from, to) {
 }
 
 function setLink(table, field, target) {
+	const actions = isLinked(table, field)?.actions ?? ''; // the choice made for deletion stays when the table changes
 	table.foreignKeys = table.foreignKeys.filter(key => !key.fields.includes(field));
 	if (!target) return;
 	table.columns.get(field).type = 'char(36)';
-	table.foreignKeys.push({fields: [field], base: table.base, table: target, targets: ['uuid'], actions: ''});
+	table.foreignKeys.push({fields: [field], base: table.base, table: target, targets: ['uuid'], actions});
+}
+
+// What MySQL does with this record when the one it points to is deleted: 'CASCADE', 'SET NULL', or '' = it refuses
+const readDeletion = key => key.actions.match(/ON\s+DELETE\s+(CASCADE|SET\s+NULL)/i)?.[1].toUpperCase().replace(/\s+/, ' ') ?? '';
+
+function setDeletion(column, key, rule) {
+	const others = key.actions.replace(/ON\s+DELETE\s+(CASCADE|RESTRICT|NO\s+ACTION|SET\s+(NULL|DEFAULT))/i, '').trim();
+	key.actions = [rule && `ON DELETE ${rule}`, others].filter(Boolean).join(' ');
+	if (rule == 'SET NULL') column.nullable = true; // the field must be allowed to be empty
 }
 
 // The words and the text of a comment: "[PUBLIC|MULTILNG] Name"
@@ -524,6 +534,7 @@ function drawField(panel, table, column) {
 			setLink(table, column.name, target.includes('.') ? '' : target);
 			setExternalLink(table, column.name, target.includes('.') ? target : '');
 		});
+		drawDeletion(box, table, column);
 	}
 	if (/^(\w*int|decimal|float|double)/.test(column.type) && (column.type != 'tinyint(1)'))
 	{
@@ -544,6 +555,8 @@ function drawField(panel, table, column) {
 	}
 	formLine(box, 'Required', 'input', {type: 'checkbox', checked: !column.nullable}, value => {
 		column.nullable = !value;
+		const key = isLinked(table, column.name);
+		if (value && key && (readDeletion(key) == 'SET NULL')) setDeletion(column, key, ''); // a required field cannot be emptied
 	});
 	formLine(box, 'Default value', 'input', {value: column.default ?? '', placeholder: T('none')}, value => { column.default = value === '' ? null : value; });
 	formLine(box, 'Description', 'input', {value: text}, value => { column.comment = writeComment(words, value); });
@@ -558,6 +571,26 @@ function drawField(panel, table, column) {
 	node(buttons, 'button', '↑', {title: T('Move up'), onclick: () => edit(() => moveField(table, column.name, -1))});
 	node(buttons, 'button', '↓', {title: T('Move down'), onclick: () => edit(() => moveField(table, column.name, 1))});
 	node(buttons, 'button', T('Delete the field'), {className: 'danger', onclick: () => edit(() => removeField(table, column.name))});
+}
+
+// WHEN THE RECORD IT POINTS TO IS DELETED: MySQL applies this choice by itself, in the same request
+function drawDeletion(box, table, column) {
+	const key = isLinked(table, column.name);
+	if (!key)
+	{
+		if (externalLink(table, column.name)) node(box, 'p', T('That record is on another server: MySQL cannot check whether it is deleted later.'), {className: 'note'});
+		return;
+	}
+	const rule = readDeletion(key);
+	formChoice(box, 'If that record is deleted', {
+		'': T('refuse'),
+		'CASCADE': T('delete this one too'),
+		'SET NULL': T('empty this field')
+	}, rule, chosen => setDeletion(column, key, chosen));
+	if (rule != 'CASCADE') return;
+	node(box, 'p', T('MySQL deletes these records by itself, whoever owns them, without running your code blocks.'), {className: 'note'});
+	if (readComment(table.comment).words.includes('NODELETE'))
+		node(box, 'p', T('Careful: NODELETE does not protect them from this deletion.'), {className: 'warning'});
 }
 
 function changeType(table, column, type) {

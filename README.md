@@ -160,6 +160,16 @@ The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in t
 
 MySQL still applies the others when it saves the record, and the API then answers `value_refused`.
 
+For a field that points to another record, the editor asks what to do when that record is deleted:
+
+| Choice | In SQL | Effect |
+|---|---|---|
+| refuse (by default) | nothing | the API answers `still_used_by_another_record` |
+| delete this one too | `ON DELETE CASCADE` | MySQL deletes the records that point to it, whoever owns them, even in a `[NODELETE]` table, and without running your code blocks |
+| empty this field | `ON DELETE SET NULL` | the field can no longer be required |
+
+Between two servers, MySQL checks nothing on deletion.
+
 In a form, a field that points to another table becomes a list of names: the first text field of that table that everyone may read. Put the name first, before the description. Beyond 100 records, or for a table that may only be searched, a search box appears.
 
 `showForm()` checks by itself. If your page has its own form, call `checkRecord(FIELDS_club_outings, record)`: it returns the mistakes, field by field, and nothing if all is well. The messages are in the files of `lib/lang/`, below.
