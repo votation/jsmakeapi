@@ -74,7 +74,7 @@
 		<p class="note" data-t>The content of <code>cfg/site.jsonc</code>. Lines starting with <code>//</code> are comments.</p>
 		<textarea id="site" spellcheck="false" rows="14"></textarea>
 		<p>
-			<label><input type="checkbox" id="first_run"> <span data-t>First run: also create the empty code blocks of <code>codecustom/</code> and the <code>index.html</code> pages</span></label>
+			<label><input type="checkbox" id="first_run"> <span data-t>Whole site: also put <code>lib/</code> and the <code>index.html</code> pages in the archive. Uncheck it to update a site that already has them, otherwise your changes in these files would be lost.</span></label>
 		</p>
 		<p>
 			<button id="generate_run" class="main">Generate</button>
@@ -101,6 +101,7 @@
 	<script src="js/write_js.js"></script>
 	<script src="js/zip.js"></script>
 	<script src="js/defaults.js"></script>
+	<script src="js/lib_files.js"></script>
 	<script src="js/overview.js"></script>
 	<script src="js/codes.js"></script>
 	<script src="js/page.js"></script>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- HOME PAGE OF THE APIS, for developers: documentation, example code and tests. Written by the first run of jsmakeapi, never rewritten after that.
+	Online, replace it with your own page, or keep it: it gives no more rights than any other. -->
+<head>
+	<meta charset="utf-8">
+	<title>My APIs</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<style>
+		* { box-sizing: border-box; }
+		body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #191919; }
+		header { padding: 12px 24px; background-color: #f4f3ee; border-bottom: 1px solid #c9c7be; }
+		h1 { margin: 0; font-size: 24px; }
+		h2 { font-size: 18px; margin: 16px 0 4px; }
+		h3 { font-size: 15px; margin: 20px 0 4px; }
+		#page { display: flex; flex-wrap: wrap; }
+		#menu { width: 220px; padding: 0 12px 24px 24px; }
+		#menu a { display: block; margin-bottom: 6px; }
+		#menu button { display: block; width: 100%; margin: 2px 0; text-align: left; }
+		#main { flex: 1; min-width: 320px; padding: 0 24px 40px; overflow-x: auto; }
+		button, input, select, textarea { font: inherit; padding: 5px 10px; border: 1px solid #8a887f; border-radius: 6px; background-color: white; }
+		button { cursor: pointer; }
+		.main, .current { background-color: #0e3d7e; color: white; }
+		label { display: block; margin: 6px 0; }
+		label input, label select, label textarea { display: block; }
+		header form label { display: inline-block; margin-right: 8px; }
+		pre { padding: 10px; background-color: #f4f3ee; overflow: auto; max-height: 420px; tab-size: 4; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+		table { border-collapse: collapse; }
+		td, th { padding: 4px 8px; border: 1px solid #c9c7be; text-align: left; }
+		.refusal { display: block; color: #a3161b; }
+		[aria-invalid=true] { outline: 2px solid #a3161b; }
+		[hidden] { display: none !important; }
+	</style>
+</head>
+<body>
+	<header>
+		<h1>My APIs</h1>
+		<form id="login">
+			<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
+			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
+			<button>Log in</button>
+			<span id="login_refusal" class="refusal" role="alert"></span>
+		</form>
+		<p id="account" hidden>Logged in: <b id="account_name"></b> <button id="logout">Log out</button></p>
+		<p id="from_disk" hidden><b>This page was opened from your disk.</b> The documentation and the example code work. To send requests, install the APIs first.</p>
+		<details id="install">
+			<summary>Install</summary>
+			<ol>
+				<li>Copy this folder to a web server with Apache (<code>mod_rewrite</code>, <code>mod_env</code>), PHP 8 and MySQL or MariaDB. On your computer, MAMP, XAMPP or AMPPS will do.</li>
+				<li>Load the files of <code>sql/</code> into MySQL, with phpMyAdmin for example.</li>
+				<li>Make the keys of the login tokens: <code>php lib/setup.php keys</code></li>
+				<li>Write these settings in the Apache configuration of the site, or for a test in a <code>.htaccess</code> file next to this page:<pre id="settings"></pre></li>
+				<li>Prepare a first account: <code>php lib/setup.php account</code> writes the SQL to run. To make it an administrator, run this too:<pre id="admin_sql"></pre></li>
+				<li>If some fields hold photos or files: <code>php lib/setup.php files</code></li>
+			</ol>
+		</details>
+	</header>
+	<div id="page">
+		<nav id="menu"></nav>
+		<main id="main"></main>
+	</div>
+
+	<!-- Where the APIs, the login and the files are. Online, each API may have its own address: https://{server}.example.org/apiV1 -->
+	<script>
+	const API_BASE = '{folder}/apiV1';
+	const LOGIN = 'lib/login.php';
+	const FILES = {upload: 'lib/upload.php', folder: 'files'};
+	</script>
+	<script src="{library}"></script>
+	<script src="{generated}"></script>
+	<script src="lib/explorer.js"></script>
+</body>
+</html>

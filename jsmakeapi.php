@@ -1294,6 +1294,10 @@ echo "<h2>JAVASCRIPT : ".$_JS_FILE." <span id='_JAVASCRIPT'></span></h2>";
 echo "<textarea class='MyTextArea' id='JAVASCRIPT' style='width:95%; height:300px; background-color:lightpink;' >".$JAVASCRIPT."</textarea>";
 makefile("./".$_JS_FILE, $JAVASCRIPT);
 
+// The home page of the APIs, only if the site has none
+if (isset($_GET['FILES']) && !is_file("./index.html") && is_file("./lib/home.html"))
+	makefile("./index.html", str_replace(array('{folder}', '{library}', '{generated}'), array(str_replace('{base}', '{server}', $_FOLDER), $_JS_LIBRARY, $_JS_FILE), file_get_contents("./lib/home.html")));
+
 echo "<h2>TRANSLATIONS : <span id='_TRANSLATIONS'></span></h2>";
 echo "<textarea rows=10 class='MyTextArea' id='TRANSLATIONS' style='width:95%; height:200px; background-color:lightblue;' >".implode("\n", $TRANSLATIONS)."</textarea>";
 //makefile("./sql/translations.sql", implode("\n", $TRANSLATIONS));

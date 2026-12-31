@@ -11,6 +11,7 @@ From the structure of your MySQL databases, this generator writes:
 - one **PHP API** per database (`api_json.php`), with add, edit, delete, read, search and count for every table;
 - the **`.htaccess`** that gives simple addresses: `/apiV1/get/outing/<uuid>/`;
 - the **OpenAPI documentation** (`openapi.json`), and a page that shows it (`index.html`, which reads the same content in `openapi.js`);
+- a **home page** (`index.html`), to read the documentation, try each method with a real form and copy the example code. It is written the first time only, and explains how to install the site;
 - the **JavaScript** that calls the API (`lib/generated.js`), with short, readable functions. At the end, the `TABLES` list says who can read each table and whether it can be browsed, so a page can choose what to show.
 
 The generated code is made to be read: it is commented, uses no library and is never minified.
@@ -30,6 +31,8 @@ The generated code is made to be read: it is commented, uses no library and is n
 The PHP version is the simplest one when the generator and MySQL are both on your machine: reload one page and the site is up to date. It only answers the computer it is installed on.
 
 The JavaScript version can be offered by a website that never learns about your database. The page itself guarantees it: its `Content-Security-Policy`, at the top of `index.html`, forbids the browser to send anything or to load anything from elsewhere. To be certain, download this repository, go offline and open `index.html`: everything works.
+
+After a change in `lib/`, run `node test/copy_lib.js`: it refreshes the copy that goes in the archive (`js/lib_files.js`).
 
 `test/compare.sh` generates the example with both versions and checks that the files are identical, byte for byte.
 
@@ -64,7 +67,7 @@ MYSQL_PASSWD=... php jsmakeapi.php FILES > page.html
 
 `example/club.sql` drops the `club` database if it exists, then creates it again.
 
-`FILES` is the first run: it also creates the empty files of `codecustom/`, and `index.html` and `init_api.php` in the folder of each API. After that, without `FILES`, only the generated files are rewritten.
+`FILES` is the first run: it also creates the empty files of `codecustom/`, `index.html` and `init_api.php` in the folder of each API, and the home page if the site has no `index.html`. After that, without `FILES`, only the generated files are rewritten.
 
 This version of the generator needs MySQL 8: MariaDB gives other names to `CHECK` constraints, and some checks would silently disappear.
 
@@ -72,7 +75,7 @@ This version of the generator needs MySQL 8: MariaDB gives other names to `CHECK
 
 ## Run the API
 
-Copy the `lib/` folder of this repository into the site, next to the folder of the API:
+The archive holds the whole site: unzip it on the server, open its `index.html` and follow "Install". With the PHP version, copy the `lib/` folder of this repository into the site first, next to the folder of the API:
 
 | File | Role |
 |---|---|
@@ -81,7 +84,8 @@ Copy the `lib/` folder of this repository into the site, next to the folder of t
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
 | `lib/upload.php` | receives photos and files, checks them and gives them a name |
-| `lib/setup.php` | on the command line: make the token keys, create the folder of the files, hash a password |
+| `lib/explorer.js`, `lib/home.html` | the home page: documentation, tests and example code. For developers: remove it online if you do not need it |
+| `lib/setup.php` | on the command line: make the token keys, prepare an account, create the folder of the files, hash a password |
 
 `php lib/setup.php keys` makes the keys. The settings are environment variables, for example in the Apache configuration:
 
@@ -108,7 +112,7 @@ To receive files, run `php lib/setup.php files`, let the web server write in thi
 
 Sign-up needs the `signups` table of `example/club.sql`, and PHP must be able to send e-mails with `mail()`. `example/signup.html` shows the page. The link works once, for 24 hours. The answer is the same when the address already has an account: only its owner learns it, by e-mail. Also close direct adding in `citizens` and editing of the address, as in `cfg/site.example.jsonc`.
 
-Without sign-up, add an account by hand in `citizens`, with a password hashed by `php lib/setup.php passwd`. To make an account an administrator, add a row in `administrators`.
+Without sign-up, `php lib/setup.php account` writes the SQL that adds an account. To make an account an administrator, add a row in `administrators`.
 
 ## Write the structure
 

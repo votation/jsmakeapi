@@ -145,7 +145,8 @@ DICTIONARIES.fr = {
 	// Generate
 	'Site settings': 'Réglages du site',
 	'The content of <code>cfg/site.jsonc</code>. Lines starting with <code>//</code> are comments.': 'Le contenu de <code>cfg/site.jsonc</code>. Les lignes qui commencent par <code>//</code> sont des commentaires.',
-	'First run: also create the empty code blocks of <code>codecustom/</code> and the <code>index.html</code> pages': 'Première fois : créer aussi les blocs de code vides de <code>codecustom/</code> et les pages <code>index.html</code>',
+	'Whole site: also put <code>lib/</code> and the <code>index.html</code> pages in the archive. Uncheck it to update a site that already has them, otherwise your changes in these files would be lost.':
+		"Site complet : mettre aussi <code>lib/</code> et les pages <code>index.html</code> dans l'archive. Décochez pour mettre à jour un site qui les a déjà, sinon vos changements dans ces fichiers seraient perdus.",
 	'Download the archive': "Télécharger l'archive",
 	'{1} files written in this page.': '{1} fichiers écrits dans cette page.',
 	'Files': 'Fichiers',

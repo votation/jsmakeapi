@@ -224,6 +224,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun
 		if (firstRun)
 			files.push({name: `${folder(base)}/index.html`, text: indexHtml(openapi.info.title)}, {name: `${folder(base)}/init_api.php`, text: phpInit(base, folder(base))});
 	}
+	if (firstRun) files.push({name: 'index.html', text: homePage(site)});
 	js += jsTables(servers.flatMap(server => server.tables));
 	files.push({name: site.js_file, text: js});
 	return {files, overview, translations, warnings};
@@ -249,6 +250,11 @@ function overviewRow(t, folder) {
 		disabled: t.disabled,
 		codes: t.customs
 	};
+}
+
+// THE HOME PAGE, at the root of the site: lib/home.html with the addresses of the settings.
+function homePage(site) {
+	return LIB_FILES['lib/home.html'].replace('{folder}', site.folder.replaceAll('{base}', '{server}')).replace('{library}', site.js_library).replace('{generated}', site.js_file);
 }
 
 // THE PAGE THAT SHOWS THE DOCUMENTATION OF AN API

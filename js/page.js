@@ -62,6 +62,7 @@ function readStructure(site, edited = false) {
 	project.edited = edited;
 	designerOpen(positions);
 	byId('site').value = site ?? defaultSite([...bases.keys()]);
+	byId('first_run').checked = !project.siteFound; // a folder that has settings is probably a site already installed
 	forgetResult();
 	saveProject();
 
@@ -184,10 +185,18 @@ function generateProject() {
 	project.files = result.files;
 	if (!project.siteFound) project.files.push({name: 'cfg/site.jsonc', text: byId('site').value});
 	if (!result.overview.length) return false;
+	// A whole site also needs the shared functions. The empty code blocks are not useful: they are written in this page
+	if (byId('first_run').checked)
+	{
+		project.files = project.files.filter(file => !file.name.startsWith('codecustom/'));
+		for (const name in LIB_FILES) if (name != 'lib/home.html') project.files.push({name, text: LIB_FILES[name]});
+		// These folders are for you, not for the visitors of the site
+		for (const folder of ['cfg', 'sql', 'codecustom']) project.files.push({name: `${folder}/.htaccess`, text: 'Require all denied\n'});
+	}
 	// The code blocks go with the rest: the archive holds the whole project
 	for (const file in project.codes) project.files.push({name: file, text: project.codes[file]});
-	// The edited structure goes with the rest, otherwise it would be lost
-	if (project.edited) for (const [base, tables] of project.bases) project.files.push({name: `sql/${base}.sql`, text: writeSql(base, tables, designer.positions)});
+	// The structure goes with the rest, otherwise the changes made here would be lost
+	if (project.edited || byId('first_run').checked) for (const [base, tables] of project.bases) project.files.push({name: `sql/${base}.sql`, text: writeSql(base, tables, designer.positions)});
 	message(T`${project.files.length} files written in this page.`, 'success');
 	byId('generate_zip').disabled = false;
 	OVERVIEW = result.overview;
@@ -271,5 +280,6 @@ byId('forget').onclick = () => {
 	byId('title').value = '';
 	location.reload();
 };
+byId('first_run').onchange = () => { if (project.files.length) runGenerator(); };
 byId('generate_run').onclick = runGenerator;
 byId('generate_zip').onclick = downloadArchive;

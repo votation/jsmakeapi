@@ -1,8 +1,10 @@
 // RUN THE JAVASCRIPT VERSION WITHOUT A BROWSER: node test/generate.js <project folder> <output folder> <FILES or -> files.sql...
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = name => fs.readFileSync(name, 'utf8');
-const scripts = ['sql', 'generator', 'write_php', 'write_openapi', 'write_js', 'defaults'].map(name => read(path.join(__dirname, `../js/${name}.js`)));
+const scripts = ['sql', 'generator', 'write_php', 'write_openapi', 'write_js', 'defaults', 'lib_files'].map(name => read(path.join(__dirname, `../js/${name}.js`)));
 vm.runInThisContext(`${scripts.join('\n')}; Object.assign(globalThis, {readSql, readJson, generate, DEFAULT_RESPONSES, EXAMPLE_SQL});`);
+
+require('child_process').execFileSync('node', [path.join(__dirname, 'copy_lib.js'), 'check'], {stdio: 'inherit'});
 
 // Are the texts copied into defaults.js up to date?
 const root = path.join(__dirname, '..');
