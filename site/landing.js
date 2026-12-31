@@ -1,7 +1,7 @@
 // THE HOME PAGE: its language, the introduction video and the tutorial
 
 // The tutorial on YouTube: write what follows "watch?v=" in the address of each video. While it is empty, the box stays hidden
-const TUTORIAL = {en: '', fr: ''};
+const TUTORIAL = {en: '', fr: 'kM6CopufcTc'};
 
 const LANGUAGE_CHOICE = 'jsmakeapi_language'; // the same name as in js/language.js: the tool opens in the language chosen here
 const TITLES = {
