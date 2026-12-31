@@ -36,7 +36,8 @@ function showTab(name) {
 }
 
 // OPEN FILES: [{name, text}], with a name relative to the project folder
-function openProject(files) {
+function openProject(files, title = '') {
+	byId('title').value = title;
 	const find = name => files.find(file => file.name == name)?.text;
 	try
 	{
@@ -121,11 +122,12 @@ function siteRule(name) {
 const STORAGE = 'jsmakeapi';
 function saveProject() {
 	const {extraPaths, codes, siteFound, edited, responses} = project;
-	const saved = {sql: allSql(), site: byId('site').value, extraPaths, codes, siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
+	const saved = {title: byId('title').value, sql: allSql(), site: byId('site').value, extraPaths, codes, siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
 	try { localStorage.setItem(STORAGE, JSON.stringify(saved)); project.saved = true; }
 	catch { project.saved = false; } // storage full or refused by the browser
 	byId('storage').textContent = project.saved ? 'Saved in the local storage of this browser, on this computer only.' : 'This browser cannot save the project: download your files before leaving.';
 	byId('forget').hidden = !project.saved;
+	document.title = `${byId('title').value.trim() || 'jsmakeapi'}: make your API in a minute`;
 }
 
 function restoreProject() {
@@ -135,6 +137,7 @@ function restoreProject() {
 	if (!saved) return;
 	const {extraPaths, codes, siteFound, responses} = saved;
 	Object.assign(project, {extraPaths, codes, siteFound, responses: responses ?? DEFAULT_RESPONSES, sql: [{name: 'project saved in this browser', text: saved.sql, used: true}]});
+	byId('title').value = saved.title ?? '';
 	readStructure(saved.site, saved.edited);
 	showTab('design');
 }
@@ -184,6 +187,11 @@ function runGenerator() {
 	show({name: 'Texts to translate, not in the archive', text: result.translations.join('\n')});
 }
 
+// The archive has the title of the project, without the characters that Windows or macOS refuse in a file name
+function archiveName() {
+	return byId('title').value.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '') || 'jsmakeapi';
+}
+
 // DOWNLOAD a file made in the page
 function download(name, blob) {
 	const link = document.createElement('a');
@@ -199,13 +207,14 @@ for (const button of document.querySelectorAll('nav button')) button.onclick = (
 byId('open_folder').onchange = async event => {
 	const useful = /^(.*\.sql|cfg\/(site|site\.example)\.jsonc|cfg\/openapi_(paths|responses)\.json|codecustom\/[^/]+\.php)$/;
 	const files = [];
+	const folder = event.target.files[0]?.webkitRelativePath.split('/')[0]; // its name becomes the title of the project
 	for (const file of event.target.files)
 	{
 		const name = file.webkitRelativePath.split('/').slice(1).join('/'); // without the name of the chosen folder
 		if (useful.test(name)) files.push({name, text: await file.text()});
 	}
 	event.target.value = '';
-	openProject(files);
+	openProject(files, folder);
 };
 byId('open_files').onchange = async event => {
 	const files = [];
@@ -221,12 +230,13 @@ byId('open_empty').onclick = () => {
 };
 // Do not lose an edited diagram by closing the page
 addEventListener('beforeunload', event => { if (project.edited && !project.saved) event.preventDefault(); });
-byId('site').oninput = saveProject;
+byId('site').oninput = byId('title').oninput = saveProject;
 byId('forget').onclick = () => {
 	if (!confirm('Delete the project from this browser? Files you have downloaded are not touched.')) return;
 	localStorage.removeItem(STORAGE);
 	project.edited = false;
+	byId('title').value = '';
 	location.reload();
 };
 byId('generate_run').onclick = runGenerator;
-byId('generate_zip').onclick = () => download('jsmakeapi.zip', zipFile(project.files));
+byId('generate_zip').onclick = () => download(`${archiveName()}.zip`, zipFile(project.files));

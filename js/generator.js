@@ -193,7 +193,10 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, firstRun
 		if (errors.length) warnings.push(`API ${base} not written, fix this first: ${errors.join(' ; ')}`);
 		else files.push({name: `${folder(base)}/api_json.php`, text: api});
 		files.push({name: `${folder(base)}/.htaccess`, text: htaccessFile(tables, site.extra_rewrites?.[base] ?? [])});
-		files.push({name: `${folder(base)}/openapi.json`, text: phpJson(openapi, 4).replaceAll('\\/', '/')});
+		const documentation = phpJson(openapi, 4).replaceAll('\\/', '/');
+		files.push({name: `${folder(base)}/openapi.json`, text: documentation});
+		// The same as a script: a page opened without a server (file://) may not read a .json
+		files.push({name: `${folder(base)}/openapi.js`, text: `const OPENAPI = ${documentation};\n`});
 		if (firstRun)
 			files.push({name: `${folder(base)}/index.html`, text: indexHtml(openapi.info.title)}, {name: `${folder(base)}/init_api.php`, text: phpInit(base, folder(base))});
 	}
@@ -234,8 +237,9 @@ function indexHtml(title) {
 	<link rel='icon' type='image/x-icon' href='/favicon.ico' />
 	<script type='text/javascript' src='https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js'></script>
 	<link rel='stylesheet' href='https://unpkg.com/swagger-ui-dist/swagger-ui.css' />
+	<script type='text/javascript' src='./openapi.js'></script>
 </head>
-<body id='swagger' onload='SwaggerUIBundle({ url: "./openapi.json", dom_id: "#swagger"});' >
+<body id='swagger' onload='SwaggerUIBundle({ spec: OPENAPI, dom_id: "#swagger"});' >
 </body>
 </html>`;
 }

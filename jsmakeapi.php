@@ -969,8 +969,9 @@ foreach ($_DATABASES as $_B)
 				<link rel='icon' type='image/x-icon' href='/favicon.ico' />
 				<script type='text/javascript' src='https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js'></script>
 				<link rel='stylesheet' href='https://unpkg.com/swagger-ui-dist/swagger-ui.css' />
+				<script type='text/javascript' src='./openapi.js'></script>
 			</head>
-			<body id='swagger' onload='SwaggerUIBundle({ url: "./openapi.json", dom_id: "#swagger"});' >
+			<body id='swagger' onload='SwaggerUIBundle({ spec: OPENAPI, dom_id: "#swagger"});' >
 			</body>
 			</html>
 			EOD;
@@ -1218,6 +1219,8 @@ EOD;
 
 	echo "<textarea rows=10 class='MyTextArea' id='OPENAPIJSON_".$_B."' style='width:90%; background-color:lightgreen;' >".$json."</textarea>";
 	makefile("./".folder($_B)."/openapi.json", $json);
+	// The same as a script: a page opened without a server (file://) may not read a .json
+	makefile("./".folder($_B)."/openapi.js", "const OPENAPI = ".$json.";\n");
 	echo "<div id='swagger_".$_B."'></div>\n";
 	echo "<a id='a_swagger_".$_B."' href='#' onclick='showSwagger(\"".$_B."\")' >Show OpenAPI Swagger for ".$_B."</a>\n";
 }

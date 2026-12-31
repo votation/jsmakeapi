@@ -10,7 +10,7 @@ From the structure of your MySQL databases, this generator writes:
 
 - one **PHP API** per database (`api_json.php`), with add, edit, delete, read, search and count for every table;
 - the **`.htaccess`** that gives simple addresses: `/apiV1/get/outing/<uuid>/`;
-- the **OpenAPI documentation** (`openapi.json`);
+- the **OpenAPI documentation** (`openapi.json`), and a page that shows it (`index.html`, which reads the same content in `openapi.js`);
 - the **JavaScript** that calls the API (`lib/generated.js`), with short, readable functions. At the end, the `TABLES` list says who can read each table and whether it can be browsed, so a page can choose what to show.
 
 The generated code is made to be read: it is commented, uses no library and is never minified.
@@ -41,7 +41,7 @@ Open `index.html`, then:
 2. **Draw**: create the tables and their fields, drag the arrow from one table to another to link them, download the `.sql`;
 3. **Generate**: check who can call each method, download the archive.
 
-Your work is saved as you go in the local storage of the browser, on your computer only, and it is there again next time. "Forget this project" deletes it. A browser may clear this storage: download your files to keep them.
+Your work is saved as you go in the local storage of the browser, on your computer only, and it is there again next time. "Forget this project" deletes it. The project title gives its name to the archive. A browser may clear this storage: download your files to keep them.
 
 A server is a database and the API that serves it. "All servers" shows them side by side. A field can point to a record of another server: MySQL knows nothing of this link, so it is written in the settings (`external_references`) and the API checks it.
 
