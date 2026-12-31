@@ -135,6 +135,8 @@ The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in t
 
 MySQL still applies the others when it saves the record, and the API then answers `value_refused`.
 
+In a form, a field that points to another table becomes a list of names: the first text field of that table that everyone may read. Put the name first, before the description. Beyond 100 records, or for a table that may only be searched, a search box appears.
+
 `showForm()` checks by itself. If your page has its own form, call `checkRecord(FIELDS_club_outings, record)`: it returns the mistakes, field by field, and nothing if all is well. To change or translate a message: `TRANSLATIONS.check_required = '...'`. For the format of one field: `TRANSLATIONS['club.citizens.email.format'] = '...'`.
 
 ## Add your own code
