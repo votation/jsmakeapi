@@ -284,7 +284,7 @@ function phpPut(t) {
 	// Prevent changes of PERMANENT fields, account uuids, and UUIDs unless EVOLUTIVE
 	for (const [field, info] of Object.entries(schema.FIELDS))
 		if (info.PERMANENT || (field == 'citizen_uuid') || ((info.TEST == 'uuid') && !info.EVOLUTIVE))
-			php += `\tif (isset($${one}['${field}'])) http_reply(400, '${table}_${field}_is_permanent');\n`;
+			php += `\tif (array_key_exists('${field}', $${one})) http_reply(400, '${table}_${field}_is_permanent');\n`;
 
 	// Refuse null in a NOT NULL field
 	php += phpRefuseNull(t);
@@ -404,7 +404,7 @@ function phpCount(t) {
 
 // READ A RECORD BY ITS UUID
 function phpGet(t) {
-	const {table, one, oneUp, schema, readableByVisitor, visitorField, readableByCitizen} = t;
+	const {table, one, oneUp, schema, readableByVisitor, onlineField, visitorField, readableByCitizen} = t;
 	const {publics, secrets, owners, isAdmin} = phpFilters(t);
 	let php = '';
 	php += '//========================================================================\n';
@@ -425,12 +425,12 @@ function phpGet(t) {
 	if (readableByVisitor && schema.FIELDS[visitorField]) php += `\tif (!isset($_CITIZEN['uuid']) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${table}\` WHERE uuid=? AND \`${visitorField}\` IS NOT NULL', $${one}['uuid']))) http_reply(401, 'login_required');\n`;
 	php += `\tif ($${one}=mysqli_fetch_assoc($${table}))\n`;
 	php += '\t{\n';
-	// PUBLISHED: a record that is not published is only read by an administrator, its owner and those who have a role in it (see members in cfg/site.jsonc)
-	if (schema.MODE == 'PUBLISHED')
+	// A record that is not online is only read by an administrator, its owner and those who have a role in it (see members in cfg/site.jsonc)
+	if (onlineField)
 	{
 		const members = t.rule('members');
 		php += '\t\t// A draft is not shown to everyone\n';
-		php += `\t\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) && !isset($${one}['published'])`;
+		php += `\t\tif ((($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) && !isset($${one}['${onlineField}'])`;
 		for (const owner of schema.MY ?? []) php += ` && ($${one}['${owner}'] !== ($_CITIZEN['uuid'] ?? ''))`;
 		if (members) php += `\n\t\t\t&& !mysqli_num_rows(sql_prepared('SELECT uuid FROM \`${members.table}\` WHERE \`${members.record}\`=? AND \`citizen_uuid\`=? AND \`${members.role}\` IN (${sqlTexts([...members.writers, ...members.readers, ...members.guests ?? []])})', $${one}['uuid'], $_CITIZEN['uuid'] ?? ''))`;
 		php += `) http_reply(400, 'permission_denied_to_get_${table}');\n`;
@@ -448,7 +448,7 @@ function phpGet(t) {
 
 // SEARCH RECORDS, on several criteria
 function phpSearch(t) {
-	const {table, tableUp, schema, rule, readableByVisitor, visitorField, readableByCitizen, listable} = t;
+	const {table, tableUp, schema, rule, readableByVisitor, onlineField, visitorField, readableByCitizen, listable} = t;
 	const {publics, secrets, owners, isAdmin} = phpFilters(t);
 	let php = '';
 	php += '//========================================================================\n';
@@ -459,10 +459,10 @@ function phpSearch(t) {
 	if (!readableByCitizen) php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) < 1) http_reply(400, 'permission_denied_to_get_${table}');\n`;
 	else if (!readableByVisitor) php += `\tif (!isset($_CITIZEN['uuid'])) http_reply(401, 'login_required');\n`;
 	php += customCode(t, 'search', 'A');
-	// PUBLISHED: the records of others only if they are published (none if the table has no published field)
+	// The records of others only if they are online (none if the table does not have this field)
 	let visible = '';
-	if (schema.MODE == 'PUBLISHED') visible = schema.FIELDS.published ? ', \'`published` IS NOT NULL\'' : ', \'FALSE\'';
-	if (rule('visitor_tables') != null && visitorField) visible = `, isset($_CITIZEN['uuid']) ? '' : '\`${visitorField}\` IS NOT NULL'`;
+	if (onlineField) visible = schema.FIELDS[onlineField] ? `, '\`${onlineField}\` IS NOT NULL'` : ', \'FALSE\'';
+	else if (rule('visitor_tables') != null && visitorField) visible = `, isset($_CITIZEN['uuid']) ? '' : '\`${visitorField}\` IS NOT NULL'`;
 	if (table == 'citizens') visible = ', \'`disabled` IS NULL\''; // a paused account is invisible
 	if (listable && (visible == '')) visible = ', \'\'';
 	if (listable) visible += ', true';

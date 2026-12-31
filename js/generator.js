@@ -162,6 +162,8 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 		const {MODE, FIELDS} = schema;
 		// READONLY: no browsing of the tables that link an account to its votes, opinions or roles
 		const open = ['PUBLIC', 'PUBLISHED'].includes(MODE) || ((MODE == 'READONLY') && !FIELDS.citizen_uuid && !FIELDS.citizen_role);
+		// The field to fill for the other accounts to see the record: the one of online_fields, or published in a PUBLISHED table. '' = always visible
+		const onlineField = rule('online_fields') ?? (MODE == 'PUBLISHED' ? 'published' : '');
 		return {
 			base, table, one, tableUp: table.toUpperCase(), oneUp: one.toUpperCase(), schema, suggestions, rule, codes,
 			comment: schema.COMMENT.replace(/\s+/g, ' ').trim(),
@@ -170,7 +172,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 			disabled: rule('disabled_methods') ?? [],
 			// Who has access to the table, and the field to fill for a visitor to see the record
 			readableByVisitor: ['PUBLIC', 'PUBLISHED'].includes(MODE) || (rule('visitor_tables') !== undefined),
-			visitorField: MODE == 'PUBLISHED' ? 'published' : (rule('visitor_tables') ?? ''),
+			onlineField, visitorField: onlineField || (rule('visitor_tables') ?? ''),
 			readableByCitizen: MODE != 'ADMIN',
 			writtableByCitizen: !['READONLY', 'ADMIN'].includes(MODE),
 			deletableByCitizen: !['NODELETE', 'READONLY', 'ADMIN'].includes(MODE),

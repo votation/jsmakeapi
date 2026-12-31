@@ -96,7 +96,8 @@ function edit${name}(node, data) {
 	for (const [what, prefix, method, level, action] of calls)
 	{
 		if (t.disabled.includes(prefix)) continue; // method disabled: no function
-		const check = level ? `\n\tif (adminLevel('table_${table}') < ${level}) alert(translate('permission_denied_to_${action}_${table}'));` : '';
+		const open = (t.rule('citizen_methods') ?? []).includes(prefix); // fragment A has a rule for accounts
+		const check = level && !open ? `\n\tif (adminLevel('table_${table}') < ${level}) alert(translate('permission_denied_to_${action}_${table}'));` : '';
 		js += `
 // ${what}
 function ${prefix}${name}(payload, callbackSuccess, callbackError) {${check}

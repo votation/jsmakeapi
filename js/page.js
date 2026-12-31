@@ -100,6 +100,7 @@ function defaultSite(bases) {
 	"languages": ${JSON.stringify([...new Set(['en', document.documentElement.lang])])},
 	"api_info": {"title": "API {base}", "description": "API {base}", "email": "contact@example.org"},
 	"visitor_tables": {},
+	"online_fields": {},
 	"admin_fields": {},
 	"external_references": {}
 }

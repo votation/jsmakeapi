@@ -28,6 +28,8 @@
 
 	// READONLY tables that visitors without an account can read: field to fill for the record to be online ("" = always)
 	"visitor_tables": {"club": {"categories": ""}},
+	// Records seen by their owner and the administrators only, until this field is filled: {"club": {"outings": "approved"}}. In a PUBLISHED table, it is published
+	"online_fields": {},
 	// Public tables that cannot be browsed as a whole, only searched
 	"unlisted_tables": {},
 	// Methods that stay closed: {"club": {"outings": ["delete"]}}

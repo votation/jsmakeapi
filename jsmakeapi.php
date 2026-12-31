@@ -36,6 +36,7 @@ $EXTRAPATHS = is_file("./cfg/openapi_paths.json") ? readjson("./cfg/openapi_path
 $ADMIN_FIELDS = $_SITE['admin_fields'] ?? array();
 $SELF_FIELDS = $_SITE['self_fields'] ?? array();
 $VISITOR_TABLES = $_SITE['visitor_tables'] ?? array();
+$ONLINE_FIELDS = $_SITE['online_fields'] ?? array();
 $UNLISTED_TABLES = $_SITE['unlisted_tables'] ?? array();
 $DISABLED_METHODS = $_SITE['disabled_methods'] ?? array();
 $CITIZEN_METHODS = $_SITE['citizen_methods'] ?? array();
@@ -594,7 +595,9 @@ foreach ($_DATABASES as $_B)
 		if ($SQL[$_B][$_T]['MODE'] != 'ADMIN') $readable_by_citizen = "|| isset(\$_CITIZEN)"; else $readable_by_citizen = '';
 		// If a visitor without an account can read the table, and the field to fill for the record to be visible
 		$readable_by_visitor = in_array($SQL[$_B][$_T]['MODE'], array('PUBLIC', 'PUBLISHED')) || isset($VISITOR_TABLES[$_B][$_T]);
-		$visitor_field = ($SQL[$_B][$_T]['MODE'] == 'PUBLISHED') ? 'published' : ($VISITOR_TABLES[$_B][$_T] ?? '');
+		// The field to fill for the other accounts to see the record: the one of online_fields, or published in a PUBLISHED table. '' = always visible
+		$online_field = $ONLINE_FIELDS[$_B][$_T] ?? (($SQL[$_B][$_T]['MODE'] == 'PUBLISHED') ? 'published' : '');
+		$visitor_field = $online_field ?: ($VISITOR_TABLES[$_B][$_T] ?? '');
 		// If non-administrators can WRITE in the table
 		if (($SQL[$_B][$_T]['MODE'] != 'READONLY') && ($SQL[$_B][$_T]['MODE'] != 'ADMIN')) $writtable_by_citizen = "|| isset(\$_CITIZEN)"; else $writtable_by_citizen = '';
 		// If non-administrators can DELETE in the table
@@ -803,7 +806,7 @@ foreach ($_DATABASES as $_B)
 		// Prevent changes of PERMANENT fields, account uuids, and UUIDs unless EVOLUTIVE
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 			if (isset($_field_info['PERMANENT']) || ($field == 'citizen_uuid') || (isset($_field_info['TEST']) && ($_field_info['TEST'] == 'uuid') && !isset($_field_info['EVOLUTIVE'])))
-				$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."'])) http_reply(400, '".$_T."_".$field."_is_permanent"."');\n";
+				$PHPBACKEND .= "	if (array_key_exists('".$field."', \$".$_table.")) http_reply(400, '".$_T."_".$field."_is_permanent"."');\n";
 		
 		// Refuse null in a NOT NULL field
 		$PHPBACKEND .= refusenull($_table, $_T, $SQL[$_B][$_T]['FIELDS']);
@@ -935,11 +938,11 @@ foreach ($_DATABASES as $_B)
 		if ($readable_by_visitor && isset($SQL[$_B][$_T]['FIELDS'][$visitor_field])) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid']) && !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$_T."` WHERE uuid=? AND `".$visitor_field."` IS NOT NULL', \$".$_table."['uuid']))) http_reply(401, 'login_required');\n";
 		$PHPBACKEND .= "	if (\$".$_table."=mysqli_fetch_assoc(\$".$_T."))\n";
 		$PHPBACKEND .= "	{\n";
-		// PUBLISHED: a record that is not published is only read by an administrator, its owner and those who have a role in it (see members in cfg/site.jsonc)
-		if ($SQL[$_B][$_T]['MODE'] == 'PUBLISHED')
+		// A record that is not online is only read by an administrator, its owner and those who have a role in it (see members in cfg/site.jsonc)
+		if ($online_field)
 		{
 			$PHPBACKEND .= "		// A draft is not shown to everyone\n";
-			$PHPBACKEND .= "		if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) && !isset(\$".$_table."['published'])";
+			$PHPBACKEND .= "		if (((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) && !isset(\$".$_table."['".$online_field."'])";
 			foreach ($SQL[$_B][$_T]['MY'] ?? array() as $owner) $PHPBACKEND .= " && (\$".$_table."['".$owner."'] !== (\$_CITIZEN['uuid'] ?? ''))";
 			if ($members) $PHPBACKEND .= "\n			&& !mysqli_num_rows(sql_prepared('SELECT uuid FROM `".$members['table']."` WHERE `".$members['record']."`=? AND `citizen_uuid`=? AND `".$members['role']."` IN (\\'".implode("\\', \\'", array_merge($members['writers'], $members['readers'], $members['guests'] ?? array()))."\\')', \$".$_table."['uuid'], \$_CITIZEN['uuid'] ?? ''))";
 			$PHPBACKEND .= ") http_reply(400, '"."permission_denied_to_get_".$_T."');\n";
@@ -964,10 +967,10 @@ foreach ($_DATABASES as $_B)
 		if (!$readable_by_citizen) $PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) < 1) http_reply(400, '"."permission_denied_to_get_".$_T."');\n";
 		else if (!$readable_by_visitor) $PHPBACKEND .= "	if (!isset(\$_CITIZEN['uuid'])) http_reply(401, 'login_required');\n";
 		$PHPBACKEND .= customcode($_B, $_T, 'search', 'A');
-		// PUBLISHED: the records of others only if they are published (none if the table has no published field)
+		// The records of others only if they are online (none if the table does not have this field)
 		$visible = '';
-		if ($SQL[$_B][$_T]['MODE'] == 'PUBLISHED') $visible = isset($SQL[$_B][$_T]['FIELDS']['published']) ? ", '`published` IS NOT NULL'" : ", 'FALSE'";
-		if (isset($VISITOR_TABLES[$_B][$_T]) && $visitor_field) $visible = ", isset(\$_CITIZEN['uuid']) ? '' : '`".$visitor_field."` IS NOT NULL'";
+		if ($online_field) $visible = isset($SQL[$_B][$_T]['FIELDS'][$online_field]) ? ", '`".$online_field."` IS NOT NULL'" : ", 'FALSE'";
+		else if (isset($VISITOR_TABLES[$_B][$_T]) && $visitor_field) $visible = ", isset(\$_CITIZEN['uuid']) ? '' : '`".$visitor_field."` IS NOT NULL'";
 		if ($_T == 'citizens') $visible = ", '`disabled` IS NULL'"; // a paused account is invisible
 		// Browse the whole table, page by page: public tables only. Not those that link an account to its votes, opinions
 		// or roles (READONLY with a citizen_ field), nor those of $UNLISTED_TABLES
@@ -1303,6 +1306,7 @@ EOD;
 		foreach ($calls as list($what, $prefix, $method, $path, $level, $action))
 		{
 			if (in_array($prefix, $DISABLED_METHODS[$_B][$_T] ?? array())) continue; // method disabled: no function
+			if (in_array($prefix, $CITIZEN_METHODS[$_B][$_T] ?? array())) $level = 0; // fragment A has a rule for accounts
 			$check = $level ? "\n	if (adminLevel('table_".$_T."') < ".$level.") alert(translate('permission_denied_to_".$action."_".$_T."'));" : "";
 			$JAVASCRIPT .= <<<EOD
 
