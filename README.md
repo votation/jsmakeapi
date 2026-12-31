@@ -77,7 +77,7 @@ Copy the `lib/` folder of this repository into the site, next to the folder of t
 | `lib/init_api.php` | shared functions of the APIs: `http_reply`, `sql_prepared`, checks, tokens, quota |
 | `lib/login.php` | login: e-mail and password in exchange for a signed token |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
-| `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm` |
+| `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
 | `lib/setup.php` | on the command line: make the token keys, hash a password |
 
 `php lib/setup.php keys` makes the keys. The settings are environment variables, for example in the Apache configuration:
@@ -128,7 +128,14 @@ Separate several words with a bar: `[PUBLIC|MULTILNG]`.
 
 Some names are fixed: every table has the fields `uuid`, `created`, `created_by`, `updated` and `updated_by`, and a plural name whose last letter is removed for the singular (`outings`, `outing`). Accounts are in `citizens`. A `citizen_uuid` field names the owner of a record: only the owner can edit or delete it. The tables `logs`, `datalogs` and `signups` are ignored: the shared functions record calls, changes and pending sign-ups in them.
 
-The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in the API.
+The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in the API, and in the forms of the page, which explain each mistake before anything is sent. Two kinds of `CHECK` are understood:
+
+- the limits of a number: ``CHECK (`places` >= 1 AND `places` <= 100)`` or `BETWEEN`;
+- the format of a text, as a regular expression: ``CHECK (`email` REGEXP '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')``. The editor offers the usual ones: e-mail, phone, web address. Like MySQL, it ignores capitals, unless you write ``REGEXP_LIKE(`code`, '^[A-Z]{2}$', 'c')``.
+
+MySQL still applies the others when it saves the record, and the API then answers `value_refused`.
+
+`showForm()` checks by itself. If your page has its own form, call `checkRecord(FIELDS_club_outings, record)`: it returns the mistakes, field by field, and nothing if all is well. To change or translate a message: `TRANSLATIONS.check_required = '...'`. For the format of one field: `TRANSLATIONS['club.citizens.email.format'] = '...'`.
 
 ## Add your own code
 

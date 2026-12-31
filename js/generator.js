@@ -30,6 +30,19 @@ function enumValues(info) {
 	return info.ENUM.slice(2, -2).split("','").map(value => value.replaceAll("''", "'").replaceAll('\\\\', '\\'));
 }
 
+// WHAT A CHECK CONSTRAINT SAYS ABOUT A FIELD, in the form written by MySQL 8. The others are left to MySQL, which refuses the record.
+// ((`places` >= 1) and (`places` <= 100)) gives limits. A comparison with another field or with a text is left to MySQL.
+// regexp_like(`email`,_utf8mb4'...') gives pattern. With 'c' at the end, capitals count
+function readCheck(field, check) {
+	const name = `\`${field}\``;
+	const expression = check.match(/^regexp_like\((`\w+`),_utf8mb4'((?:[^'\\]|\\.|'')*)'(?:,_utf8mb4'(\w+)')?\)$/s);
+	if (expression) return (expression[1] == name) ? {pattern: sqlString(expression[2], "'"), exactCase: expression[3] == 'c'} : {};
+	const number = '(-?[\\d.]+|-\\([\\d.]+\\))';
+	const limits = check.replace(new RegExp(`\\((\`\\w+\`) between ${number} and ${number}\\)`, 'g'), '(($1 >= $2) and ($1 <= $3))');
+	if (!limits.includes(name) || !/[<>]/.test(limits) || /[`']/.test(limits.replaceAll(name, ''))) return {};
+	return {limits: limits.replaceAll(' and ', ' && ')};
+}
+
 // 1. THE RULES OF A TABLE
 //	The types of tables:
 //	-	READONLY: everyone reads, only the administrators allowed to can write
@@ -83,9 +96,14 @@ function describeTable(base, table, externals, translate) {
 				(schema[`${word}S`] ??= []).push(name);
 			}
 
-		// The limits of values
+		// The limits of a number, and the regular expression of a text
 		for (const check of table.checks)
-			if (check.includes(`\`${name}\``) && /[<>]/.test(check)) info.CONSTRAINT = check.replaceAll(' and ', ' && ');
+		{
+			const {limits, pattern, exactCase} = readCheck(name, check);
+			if (limits) info.CONSTRAINT = limits;
+			if (pattern) info.PATTERN = pattern;
+			if (pattern && exactCase) info.EXACT_CASE = 1;
+		}
 
 		// The fields required to add a record
 		if (!column.default && (column.default !== '0') && !column.nullable)

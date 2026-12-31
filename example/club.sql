@@ -15,7 +15,8 @@ CREATE TABLE `club`.`citizens` (
   `created` datetime DEFAULT CURRENT_TIMESTAMP NOT NULL COMMENT 'Date of creation',
   `created_by` char(36) DEFAULT NULL COMMENT 'Account that created the record',
   PRIMARY KEY (`uuid`),
-  UNIQUE KEY (`email`)
+  UNIQUE KEY (`email`),
+  CHECK (`email` REGEXP '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
 ) COMMENT '[PERSONAL] The members of the club';
 
 CREATE TABLE `club`.`categories` (
@@ -100,4 +101,4 @@ CREATE TABLE `club`.`signups` (
   PRIMARY KEY (`uuid`),
   UNIQUE KEY (`token_hash`),
   KEY (`email`)
-) COMMENT '[ADMIN] Inscriptions en attente';
+) COMMENT '[ADMIN] Pending sign-ups';

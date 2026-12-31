@@ -113,6 +113,8 @@ function sql_prepared(string $statement, ...$values) {
 		if ($e->getCode() == 1062) http_reply(400, 'already_exists');
 		if ($e->getCode() == 1364) http_reply(400, 'field_required');
 		if ($e->getCode() == 1406) http_reply(400, 'value_too_long');
+		if (in_array($e->getCode(), array(1264, 1292, 1366))) http_reply(400, 'invalid_value'); // number too large, impossible date...
+		if ($e->getCode() == 3819) http_reply(400, 'value_refused'); // CHECK constraint that the API does not know how to read
 		if ($e->getCode() == 1451) http_reply(400, 'still_used_by_another_record');
 		throw $e;
 	}

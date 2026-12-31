@@ -13,8 +13,14 @@ function phpEnum(info) {
 }
 
 // Does the check of a field take several lines?
+// A regular expression written in PHP: '~...~iuD'. Like MySQL, it ignores capitals unless EXACT_CASE
+function phpPattern(info) {
+	const pattern = info.PATTERN.replace(/\\.|~/gsu, found => (found == '~') ? '\\~' : found);
+	return `'~${pattern.replace(/[\\']/g, '\\$&')}~${info.EXACT_CASE ? '' : 'i'}uD'`;
+}
+
 function needsBraces(info) {
-	return [info.ENUM, info.LENGTH, info.CONSTRAINT, info.TEST, info.REFERENCE].filter(Boolean).length > 1;
+	return [info.ENUM, info.LENGTH, info.PATTERN, info.CONSTRAINT, info.TEST, info.REFERENCE].filter(Boolean).length > 1;
 }
 
 // A NOT NULL field can be missing (it keeps its value, or takes the default one), but null is refused
@@ -146,6 +152,10 @@ function phpPost(t) {
 		// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 		if (info.LENGTH)
 			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${t.translate(`${table}_${field}_too_long`)}');\n`;
+
+		// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
+		if (info.PATTERN)
+			php += `\t\tif (preg_match(${phpPattern(info)}, $${one}['${field}']) === 0) http_reply(400, '${t.translate(`${table}_${field}_format`)}');\n`;
 
 		// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
 		if (info.TEST) php += `\t\tif (is_${info.TEST}($${one}['${field}']) === ${['boolean', 'json'].includes(info.TEST) ? 'null' : 'false'}) http_reply(400, '${t.translate(`invalid_${info.TEST}_${table}_${field}`)}');\n`;
@@ -290,6 +300,10 @@ function phpPut(t) {
 		// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 		if (info.LENGTH)
 			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${t.translate(`${table}_${field}_value_too_long`)}');\n`;
+
+		// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
+		if (info.PATTERN)
+			php += `\t\tif (preg_match(${phpPattern(info)}, $${one}['${field}']) === 0) http_reply(400, '${t.translate(`${table}_${field}_format`)}');\n`;
 
 		// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
 		if (info.TEST) php += `\t\tif (is_${info.TEST}($${one}['${field}']) === ${['boolean', 'json'].includes(info.TEST) ? 'null' : 'false'}) http_reply(400, '${t.translate(`invalid_${info.TEST}_${table}_${field}`)}');\n`;

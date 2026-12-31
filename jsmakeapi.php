@@ -68,7 +68,8 @@ function adminLevel(table) {
 // HOW TO READ THIS FILE
 // It repeats the same short functions for each table. All the work is in {library}:
 // - callApi() sends the request to the API: it is the only place this file sends data from;
-// - showList(), showRecord() and showForm() display the records.
+// - showList(), showRecord() and showForm() display the records;
+// - checkField() checks what is typed, with the rules of the FIELDS_... lists. The API checks everything again.
 // Example: search{base}_{table}() searches the table {table} of the server {base}.
 // Browse a public table: search{base}_{table}({_page: 2, _limit: 20, _order: '{field}'}, ...). The answer also gives total, page and limit.
 
@@ -195,9 +196,10 @@ function filterFieldInfo($_B, $_T, $field, $_field_info) { // Lighten the inform
 	if (isset($SugExtRef[$_B][$_T][$field]))// && !isset($_field_info['REFERENCE'])
 		$_field_info['REFERENCE'] = $SugExtRef[$_B][$_T][$field];
 
+	if (isset($_field_info['ENUM'])) $_field_info['ENUM'] = implode("|", enumValues($_field_info));
+	if (str_ends_with($_field_info['SQLTYPE'], 'text')) $_field_info['BYTES'] = 1; // LENGTH is in bytes, not in characters
 	unset($_field_info['COMMENT']);
 	unset($_field_info['SQLTYPE']);
-	if (isset($_field_info['ENUM'])) $_field_info['ENUM'] = implode("|", enumValues($_field_info));
 	return json_encode($_field_info);
 }
 
@@ -206,6 +208,30 @@ function openApiType($_field_info) {
 		if (isset($_field_info['TEST']) && ($_field_info['TEST'] == 'int')) return 'integer';
 		if (isset($_field_info['MULTILNG'])) return 'object';
 		return 'string';
+}
+
+// WHAT A CHECK CONSTRAINT SAYS ABOUT A FIELD. The others are left to MySQL, which refuses the record.
+// ((`places` >= 1) and (`places` <= 100)) gives CONSTRAINT. A comparison with another field or with a text is left to MySQL.
+// regexp_like(`email`,_utf8mb4'...') gives PATTERN. With 'c' at the end, capitals count: EXACT_CASE
+function readcheck(string $field, string $check): array {
+	$name = "`".$field."`";
+	// MySQL 8 shows the texts of a constraint with one \\ too many, and their UTF-8 read as latin1
+	$expression = stripslashes(implode('', array_map(fn($letter) => (mb_ord($letter) < 256) ? chr(mb_ord($letter)) : mb_convert_encoding($letter, 'Windows-1252', 'UTF-8'), mb_str_split($check))));
+	if (preg_match('/^regexp_like\((`\w+`),_utf8mb4\'((?:[^\'\\\\]|\\\\.|\'\')*)\'(?:,_utf8mb4\'(\w+)\')?\)$/s', $expression, $found))
+	{
+		if ($found[1] != $name) return array();
+		return array('PATTERN' => stripslashes($found[2])) + ((($found[3] ?? '') == 'c') ? array('EXACT_CASE' => 1) : array());
+	}
+	$number = '(-?[\d.]+|-\([\d.]+\))';
+	$limits = preg_replace('/\((`\w+`) between '.$number.' and '.$number.'\)/', '(($1 >= $2) and ($1 <= $3))', $check);
+	if (!str_contains($limits, $name) || !preg_match('/[<>]/', $limits) || preg_match('/[`\']/', str_replace($name, '', $limits))) return array();
+	return array('CONSTRAINT' => str_replace(" and ", " && ", $limits));
+}
+
+// A regular expression written in PHP: '~...~iuD'. Like MySQL, it ignores capitals unless EXACT_CASE
+function phppattern(array $_field_info): string {
+	$pattern = preg_replace_callback('/\\\\.|~/su', fn($found) => ($found[0] == '~') ? '\~' : $found[0], $_field_info['PATTERN']);
+	return "'~".addcslashes($pattern, "\\'")."~".(isset($_field_info['EXACT_CASE']) ? "" : "i")."uD'";
 }
 
 // THE CHOICES OF AN ENUM: ('a','b') gives the list a, b
@@ -406,8 +432,7 @@ foreach ($_DATABASES as $_B)
 				// Remember the constraints
 				if (isset($INFO_SCHEMA[$_B][$_T]['CONSTRAINTS']))
 					foreach ($INFO_SCHEMA[$_B][$_T]['CONSTRAINTS'] as $constraint)
-						if ((strpos($constraint, "`".$column['Field']."`") > 0) && ((strpos($constraint, '<') > 0) || (strpos($constraint, '>') > 0)))
-							$SQL[$_B][$_T]['FIELDS'][$column['Field']]['CONSTRAINT'] = str_replace(" and ", " && ", $constraint);
+						foreach (readcheck($column['Field'], $constraint) as $rule => $value) $SQL[$_B][$_T]['FIELDS'][$column['Field']][$rule] = $value;
 
 				// The fields required by POST
 				if (($column['Default'] == '') && ($column['Null'] == 'NO'))
@@ -566,7 +591,7 @@ foreach ($_DATABASES as $_B)
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 		{
 			$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."']))\n";
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
@@ -575,6 +600,10 @@ foreach ($_DATABASES as $_B)
 			// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 			if (isset($_field_info['LENGTH']))
 				$PHPBACKEND .= "		if (".(str_contains($_field_info['SQLTYPE'], 'char(') ? "mb_strlen" : "strlen")."(\$".$_table."['".$field."']) > ".$_field_info['LENGTH'].") http_reply(400, '".addtranslation($_T."_".$field."_too_long")."');\n";
+
+			// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
+			if (isset($_field_info['PATTERN']))
+				$PHPBACKEND .= "		if (preg_match(".phppattern($_field_info).", \$".$_table."['".$field."']) === 0) http_reply(400, '".addtranslation($_T."_".$field."_format")."');\n";
 
 			// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
 			if (isset($_field_info['TEST'])) $PHPBACKEND .= "		if (is_".$_field_info['TEST']."(\$".$_table."['".$field."']) === ".(in_array($_field_info['TEST'], array('boolean', 'json')) ? 'null' : 'false').") http_reply(400, '".addtranslation("invalid_".$_field_info['TEST']."_".$_T."_".$field)."');\n";
@@ -587,7 +616,7 @@ foreach ($_DATABASES as $_B)
 			// Check the reference to the other table
 			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_reference_".$_T."_".$field)."');\n";
 
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= "\n";
 		
@@ -708,7 +737,7 @@ foreach ($_DATABASES as $_B)
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 		{
 			$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."']))\n";
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
@@ -717,6 +746,10 @@ foreach ($_DATABASES as $_B)
 			// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 			if (isset($_field_info['LENGTH']))
 				$PHPBACKEND .= "		if (".(str_contains($_field_info['SQLTYPE'], 'char(') ? "mb_strlen" : "strlen")."(\$".$_table."['".$field."']) > ".$_field_info['LENGTH'].") http_reply(400, '".addtranslation($_T."_".$field."_value_too_long")."');\n";
+
+			// Check the regular expression. === 0: if PHP cannot read it, MySQL will decide
+			if (isset($_field_info['PATTERN']))
+				$PHPBACKEND .= "		if (preg_match(".phppattern($_field_info).", \$".$_table."['".$field."']) === 0) http_reply(400, '".addtranslation($_T."_".$field."_format")."');\n";
 
 			// Check the format of the parameters from the type of the field, with the filter functions (date, uuid, json...)
 			if (isset($_field_info['TEST'])) $PHPBACKEND .= "		if (is_".$_field_info['TEST']."(\$".$_table."['".$field."']) === ".(in_array($_field_info['TEST'], array('boolean', 'json')) ? 'null' : 'false').") http_reply(400, '".addtranslation("invalid_".$_field_info['TEST']."_".$_T."_".$field)."');\n";
@@ -729,7 +762,7 @@ foreach ($_DATABASES as $_B)
 			// Check the reference to the other table (uuids do not change, unless EVOLUTIVE: see above)
 			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '".addtranslation("invalid_reference_".$_T."_".$field)."');\n";
 
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= "\n";
 

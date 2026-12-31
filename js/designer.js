@@ -31,6 +31,15 @@ const FIELD_WORDS = {
 	PERMANENT: 'never changes once added',
 	MULTILNG: 'text in several languages'
 };
+// The formats on offer for a text. Any other regular expression can be written by hand
+const FIELD_PATTERNS = {
+	'': 'Any text',
+	'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$': 'E-mail address',
+	'^\\+?[0-9][0-9 .()-]{5,18}[0-9]$': 'Phone number',
+	'^https?://[^\\s]+$': 'Web address',
+	'^[0-9]+$': 'Digits only',
+	'^[a-z0-9]+(-[a-z0-9]+)*$': 'Short name for an address: my-page'
+};
 // The types on offer. The MySQL type can still be edited by hand
 const FIELD_KINDS = {
 	'varchar(255)': 'Short text', text: 'Long text', int: 'Whole number', 'decimal(10,2)': 'Decimal number', 'tinyint(1)': 'Yes or no',
@@ -254,6 +263,16 @@ function setLimits(table, field, [minimum, maximum]) {
 	const parts = [...(minimum === '' ? [] : [`(${name} >= ${Number(minimum)})`]), ...(maximum === '' ? [] : [`(${name} <= ${Number(maximum)})`])];
 	table.checks = table.checks.filter(check => !check.includes(name));
 	if (parts.length) table.checks.push(parts.length > 1 ? `(${parts.join(' and ')})` : parts[0]);
+}
+
+// The regular expression of a text, written in a CHECK constraint too. '' when there is none
+function readPattern(table, field) {
+	return table.checks.map(check => readCheck(field, check).pattern).find(Boolean) ?? '';
+}
+
+function setPattern(table, field, pattern) {
+	table.checks = table.checks.filter(check => !readCheck(field, check).pattern);
+	if (pattern) table.checks.push(`regexp_like(\`${field}\`,_utf8mb4${sqlQuote(pattern)})`);
 }
 
 //========================================================================
@@ -523,6 +542,16 @@ function drawField(panel, table, column) {
 			limits[i] = value;
 			setLimits(table, column.name, limits);
 		}));
+	}
+	if (/^(var)?char|text$/.test(column.type) && (column.type != 'char(36)') && !words.includes('MULTILNG'))
+	{
+		const pattern = readPattern(table, column.name);
+		formChoice(box, 'Format', {...FIELD_PATTERNS, ...(pattern in FIELD_PATTERNS ? {} : {[pattern]: 'Other'})}, pattern, value => setPattern(table, column.name, value));
+		formLine(box, 'Regular expression', 'input', {id: 'field_pattern', value: pattern, placeholder: 'none', spellcheck: false}, value => {
+			try { new RegExp(value, 'u'); }
+			catch { return alert(`“${value}” is not a valid regular expression.`); }
+			setPattern(table, column.name, value);
+		});
 	}
 	formLine(box, 'Required', 'input', {type: 'checkbox', checked: !column.nullable}, value => {
 		column.nullable = !value;

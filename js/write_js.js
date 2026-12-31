@@ -17,7 +17,8 @@ function adminLevel(table) {
 // HOW TO READ THIS FILE
 // It repeats the same short functions for each table. All the work is in ${library}:
 // - callApi() sends the request to the API: it is the only place this file sends data from;
-// - showList(), showRecord() and showForm() display the records.
+// - showList(), showRecord() and showForm() display the records;
+// - checkField() checks what is typed, with the rules of the FIELDS_... lists. The API checks everything again.
 // Example: search${base}_${table}() searches the table ${table} of the server ${base}.
 // Browse a public table: search${base}_${table}({_page: 2, _limit: 20, _order: '${field}'}, ...). The answer also gives total, page and limit.
 `;
@@ -28,6 +29,7 @@ function jsField(info, suggestion) {
 	const {COMMENT, SQLTYPE, ...field} = info;
 	if (suggestion) field.REFERENCE = suggestion;
 	if (field.ENUM) field.ENUM = enumValues(field).join('|');
+	if (SQLTYPE.endsWith('text')) field.BYTES = 1; // LENGTH is in bytes, not in characters
 	return phpJson(field);
 }
 

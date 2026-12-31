@@ -94,6 +94,7 @@ function sqlCheck(tokens) {
 	const or = () => chain('OR', '||', and);
 	const and = () => chain('AND', '&&', compare);
 	const compare = () => {
+		if (reader.take('NOT')) return `(not(${compare()}))`;
 		const left = value();
 		for (const sign of ['<=', '>=', '<>', '!=', '=', '<', '>'])
 			if (reader.take(sign)) return `(${left} ${sign == '!=' ? '<>' : sign} ${value()})`;
@@ -103,6 +104,8 @@ function sqlCheck(tokens) {
 			reader.expect('AND');
 			return `(${left} between ${low} and ${value()})`;
 		}
+		if (reader.take('REGEXP') || reader.take('RLIKE')) return `regexp_like(${left},${value()})`;
+		if (reader.take('NOT', 'REGEXP') || reader.take('NOT', 'RLIKE')) return `(not(regexp_like(${left},${value()})))`;
 		if (reader.take('IS', 'NOT', 'NULL')) return `(${left} is not null)`;
 		if (reader.take('IS', 'NULL')) return `(${left} is null)`;
 		return left;
@@ -112,7 +115,8 @@ function sqlCheck(tokens) {
 		if (reader.take('-')) return `-(${value()})`;
 		const token = reader.next();
 		if (token.type == 'number') return token.value;
-		if (token.type == 'string') return `_utf8mb4'${token.value}'`;
+		if (token.type == 'string') return `_utf8mb4${sqlQuote(token.value)}`;
+		if ((token.type == 'word') && token.value.startsWith('_') && (reader.token.type == 'string')) return value(); // _utf8mb4'text'
 		if ((token.type == 'word') && reader.take('('))
 		{
 			const values = [];
