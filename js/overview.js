@@ -2,9 +2,9 @@ let OVERVIEW = []; // filled by page.js
 
 //========================================================================
 // OVERVIEW OF THE TABLES AND METHODS
-// OVERVIEW comes from the generator: one line per table, with who can call each method and the fragments written by hand
+// OVERVIEW comes from the generator: one line per table, with who can call each method and the code blocks written by hand
 //========================================================================
-const METHODS = {search:'Search', get:'Read one', my:'My records', post:'Add', put:'Edit', delete:'Delete', count:'Count'};
+const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)'};
 const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin'};
 const HOOKS = {A:'before the checks', B:'before the SQL', C:'after the SQL'};
 const STATES = {integrated:'✓ integrated', waiting:'… on hold', error:'✕ syntax error'};
@@ -18,17 +18,17 @@ function overviewNode(parent, tag, text = '', className = '') {
 	return node;
 }
 
-// ONE CELL: who can call the method, and the state of its fragments
+// ONE CELL: who can call the method, and the state of its code blocks
 function overviewCell(line, row, method) {
 	const access = row.access[method];
 	if (!access) return overviewNode(line, 'td', '–', 'none');
-	if (row.disabled.includes(method)) return overviewNode(line, 'td', 'disabled', 'none');
+	if (row.disabled.includes(method)) return overviewNode(line, 'td', T('disabled'), 'none');
 	const cell = overviewNode(line, 'td', '', access);
 	const star = (row.online && ['search', 'get'].includes(method)) ? '*' : '';
-	const button = overviewNode(cell, 'button', ACCESS[access] + star, 'call');
-	button.title = METHODS[method] + ' ' + row.table + ': see details';
+	const button = overviewNode(cell, 'button', T(ACCESS[access]) + star, 'call');
+	button.title = T(METHODS[method]) + ' ' + row.table + ': ' + T('see details');
 	button.onclick = () => overviewDetail(row, method);
-	if (method == 'count') return; // counting has no fragment
+	if (method == 'count') return; // counting has no code block
 	for (const hook in HOOKS)
 	{
 		const code = row.codes[method]?.[hook];
@@ -50,7 +50,7 @@ function overviewTable() {
 	const table = document.getElementById('overview_table');
 	table.replaceChildren();
 	const head = overviewNode(table, 'tr');
-	for (const title of ['Table', 'Type', 'Fields', ...Object.values(METHODS)]) overviewNode(head, 'th', title);
+	for (const title of ['Table', 'Type', 'Fields', ...Object.values(METHODS)]) overviewNode(head, 'th', T(title));
 
 	let base = '';
 	for (const row of rows)
@@ -58,7 +58,7 @@ function overviewTable() {
 		if (row.base != base)
 		{
 			base = row.base;
-			const server = overviewNode(overviewNode(table, 'tr', '', 'server'), 'td', base + ' (' + rows.filter(other => other.base == base).length + ' table(s))');
+			const server = overviewNode(overviewNode(table, 'tr', '', 'server'), 'td', T`${base} (${rows.filter(other => other.base == base).length} table(s))`);
 			server.colSpan = 10;
 		}
 		const line = overviewNode(table, 'tr');
@@ -67,22 +67,24 @@ function overviewTable() {
 		overviewNode(line, 'td', row.fields).style.textAlign = 'right';
 		for (const method in METHODS) overviewCell(line, row, method);
 	}
-	if (!rows.length) overviewNode(table, 'tr', 'No table matches.');
+	if (!rows.length) overviewNode(table, 'tr', T('No table matches.'));
 }
 
-// THE DETAILS OF A METHOD: address, right, and the three fragments
+// THE DETAILS OF A METHOD: address, right, and the three code blocks
 function overviewDetail(row, method) {
 	document.getElementById('overview_detail')?.remove();
 	const detail = overviewNode(document.getElementById('overview'), 'div');
 	detail.id = 'overview_detail';
-	const close = overviewNode(detail, 'button', 'Close');
+	const close = overviewNode(detail, 'button', T('Close'));
 	close.style.float = 'right';
 	close.onclick = () => detail.remove();
-	overviewNode(detail, 'h2', METHODS[method] + ': ' + row.table);
+	overviewNode(detail, 'h2', T(METHODS[method]) + ': ' + row.table);
 	overviewNode(detail, 'p', row.comment);
-	overviewNode(detail, 'p', 'Address: ' + row.folder + '/apiV1/' + method + '/' + row.table.slice(0, -1) + '/');
-	overviewNode(detail, 'p', 'Open to: ' + ACCESS[row.access[method]] + (row.online && ['search', 'get'].includes(method) ? ', only for published records' : ''));
+	overviewNode(detail, 'p', T('Address:') + ' ' + row.folder + '/apiV1/' + method + '/' + row.table.slice(0, -1) + '/');
+	overviewNode(detail, 'p', T('Open to:') + ' ' + T(ACCESS[row.access[method]]) + (row.online && ['search', 'get'].includes(method) ? T(', only for published records') : ''));
 	if (method == 'count') return;
+	if (typeof drawCodeEditor == 'function') return drawCodeEditor(detail, row, method); // in the page of the tool, see codes.js
+	overviewNode(detail, 'p', 'To write a code block, edit its file in your text editor, then reload this page.');
 	for (const hook in HOOKS)
 	{
 		const code = row.codes[method]?.[hook];
@@ -99,27 +101,26 @@ function overviewShow() {
 	box.replaceChildren();
 	const codes = OVERVIEW.flatMap(row => Object.values(row.codes)).flatMap(hooks => Object.values(hooks));
 	const count = state => codes.filter(code => code.state == state).length;
-	overviewNode(box, 'h2', 'Overview: ' + new Set(OVERVIEW.map(row => row.base)).size + ' servers, ' + OVERVIEW.length + ' tables. Fragments: '
-		+ count('integrated') + ' integrated, ' + count('waiting') + ' on hold, ' + count('error') + ' with errors');
+	overviewNode(box, 'h2', T`Overview: ${new Set(OVERVIEW.map(row => row.base)).size} server(s), ${OVERVIEW.length} table(s). Code blocks: ${count('integrated')} integrated, ${count('waiting')} on hold, ${count('error')} with errors`);
 
 	const filters = overviewNode(box, 'p');
 	const text = overviewNode(filters, 'input');
 	text.id = 'overview_text';
-	text.placeholder = 'Find a table';
+	text.placeholder = T('Find a table');
 	text.oninput = overviewTable;
 	const state = overviewNode(filters, 'select');
 	state.id = 'overview_state';
-	const choices = {'':'All tables', all:'With a fragment', ...STATES};
-	for (const value in choices) overviewNode(state, 'option', choices[value]).value = value;
+	const choices = {'':'All tables', all:'With a code block', ...STATES};
+	for (const value in choices) overviewNode(state, 'option', T(choices[value])).value = value;
 	state.onchange = overviewTable;
 
 	const legend = overviewNode(box, 'table').insertRow();
-	overviewNode(legend, 'td', 'Who can call:');
-	overviewNode(legend, 'td', 'visitor (no account)', 'visitor');
-	overviewNode(legend, 'td', 'logged-in account', 'citizen');
-	overviewNode(legend, 'td', 'account, on its own records', 'owner');
-	overviewNode(legend, 'td', 'administrators only', 'admin');
-	overviewNode(box, 'p', 'An administrator of the table can do everything. * Visitors only see published records. Click a cell to see its fragments.');
+	overviewNode(legend, 'td', T('Who can call:'));
+	overviewNode(legend, 'td', T('visitor (no account)'), 'visitor');
+	overviewNode(legend, 'td', T('logged-in account'), 'citizen');
+	overviewNode(legend, 'td', T('account, on its own records'), 'owner');
+	overviewNode(legend, 'td', T('administrators only'), 'admin');
+	overviewNode(box, 'p', T('An administrator of the table can do everything. * Visitors only see published records. Click a cell to write the code of a method: blocks A, B and C.'));
 	overviewNode(box, 'table').id = 'overview_table';
 	overviewTable();
 }

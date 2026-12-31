@@ -117,11 +117,11 @@ function setJson(table, field, isJson) {
 function drawKind(box, table, column) {
 	const kind = kindOf(table, column);
 	const select = formLine(box, 'Type', 'select', {id: 'field_kind'}, value => { if (value) setKind(table, column, value); });
-	if (!kind) select.append(new Option('Other', '', false, true));
+	if (!kind) select.append(new Option(T('Other'), '', false, true));
 	for (const [group, kinds] of Object.entries(FIELD_KINDS))
 	{
-		const options = node(select, 'optgroup', '', {label: group});
-		for (const [name, {title}] of Object.entries(kinds)) options.append(new Option(title, name, false, name == kind));
+		const options = node(select, 'optgroup', '', {label: T(group)});
+		for (const [name, {title}] of Object.entries(kinds)) options.append(new Option(T(title), name, false, name == kind));
 	}
 	const details = {code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, file: drawFile, date: drawDates, datetime: drawDates}[kind];
 	if (details) details(box, table, column);
@@ -134,7 +134,7 @@ function drawCode(box, table, column) {
 		column.comment = writeComment(words.map(other => other == current ? word : other), text);
 		setJson(table, column.name, word == 'CODE_JSON');
 	});
-	node(box, 'p', 'Shown as text, never run by the page.', {className: 'note'});
+	node(box, 'p', T('Shown as text, never run by the page.'), {className: 'note'});
 }
 
 function drawFile(box, table, column) {
@@ -143,10 +143,10 @@ function drawFile(box, table, column) {
 	formLine(box, 'Extensions', 'input', {id: 'field_extensions', value: extensions.join(', '), spellcheck: false}, value => {
 		const wanted = value.toLowerCase().split(/[\s,;|]+/).map(name => name.replace(/^\./, '').replace('jpeg', 'jpg')).filter(Boolean);
 		const unknown = wanted.filter(name => !FILE_EXTENSIONS.includes(name));
-		if (unknown.length || !wanted.length) return alert(`${unknown.join(', ') || 'An empty list'} cannot be accepted. Choose from: ${FILE_EXTENSIONS.join(', ')}`);
+		if (unknown.length || !wanted.length) return alert(T`${unknown.join(', ') || T('An empty list')} cannot be accepted. Choose from: ${FILE_EXTENSIONS.join(', ')}`);
 		setPattern(table, column.name, filePattern([...new Set(wanted)]));
 	});
-	node(box, 'p', 'The field holds the name of the file. lib/upload.php receives the file, and checks its size and its real content.', {className: 'note'});
+	node(box, 'p', T('The field holds the name of the file. lib/upload.php receives the file, and checks its size and its real content.'), {className: 'note'});
 }
 
 // The limits of a date: fixed ones, checked by MySQL too, and "past" or "future", which only the API and the page can check
@@ -158,7 +158,7 @@ function drawDates(box, table, column) {
 		setLimits(table, column.name, limits);
 	}));
 	const {words, text} = readComment(column.comment);
-	formChoice(box, 'Period', {'': 'Past or future', PAST: 'Only the past, today included', FUTURE: 'Only the future, today included'}, words.find(word => ['PAST', 'FUTURE'].includes(word)) ?? '', word => {
+	formChoice(box, 'Period', {'': T('Past or future'), PAST: T('Only the past, today included'), FUTURE: T('Only the future, today included')}, words.find(word => ['PAST', 'FUTURE'].includes(word)) ?? '', word => {
 		column.comment = writeComment([...words.filter(other => !['PAST', 'FUTURE'].includes(other)), ...(word ? [word] : [])], text);
 	});
 }
@@ -169,17 +169,17 @@ function drawLanguages(box, table, column) {
 	const languages = Array.isArray(rule) && rule.length ? rule : ['en'];
 	formLine(box, 'Languages', 'input', {id: 'field_languages', value: languages.join(', '), spellcheck: false}, value => {
 		const wanted = [...new Set(value.toLowerCase().split(/[\s,;]+/).filter(Boolean))];
-		if (!wanted.length || wanted.some(name => !/^[a-z]{2,3}$/.test(name))) return alert('Write the codes of the languages: en, fr, es');
-		if (!setSiteRule('languages', wanted)) alert('languages is spread over several lines in your settings: change it there by hand.');
+		if (!wanted.length || wanted.some(name => !/^[a-z]{2,3}$/.test(name))) return alert(T('Write the codes of the languages: en, fr, es'));
+		if (!setSiteRule('languages', wanted)) alert(T('languages is spread over several lines in your settings: change it there by hand.'));
 	});
 	const sizes = {tinytext: 255, text: 65535, mediumtext: 16777215};
 	// {"en":"..."} takes 8 bytes per language. A letter takes 1 byte, 2 with an accent or in Greek, Cyrillic, Arabic, 3 in Chinese, Japanese, Hindi
 	const room = (type, bytes) => {
 		const letters = Math.max(0, (sizes[type] - 2) / languages.length - 8) / bytes;
 		const step = 10 ** Math.max(0, Math.floor(Math.log10(letters || 1)) - 1);
-		return (Math.floor(letters / step) * step).toLocaleString('en');
+		return (Math.floor(letters / step) * step).toLocaleString(document.documentElement.lang);
 	};
-	formChoice(box, 'Size', Object.fromEntries(Object.keys(sizes).map(type => [type, `${type}: ${room(type, 1.1)} letters per language`])), column.type, type => { column.type = type; });
+	formChoice(box, 'Size', Object.fromEntries(Object.keys(sizes).map(type => [type, T`${type}: ${room(type, 1.1)} letters per language`])), column.type, type => { column.type = type; });
 	if (column.type in sizes)
-		node(box, 'p', `With ${languages.length} language${languages.length > 1 ? 's' : ''}, each text can hold about ${room(column.type, 1.1)} letters in English or French, ${room(column.type, 2)} in Arabic, Greek or Russian, ${room(column.type, 3)} in Chinese, Hindi or Japanese. The languages are those of the whole site.`, {className: 'note'});
+		node(box, 'p', T`Languages: ${languages.length}. Each text can hold about ${room(column.type, 1.1)} letters in English or French, ${room(column.type, 2)} in Arabic, Greek or Russian, ${room(column.type, 3)} in Chinese, Hindi or Japanese. The languages are those of the whole site.`, {className: 'note'});
 }

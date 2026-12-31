@@ -7,7 +7,8 @@ const project = {
 	bases: new Map(), // the structure read in these files
 	responses: DEFAULT_RESPONSES,
 	extraPaths: {},
-	codes: {}, // fragments of codecustom/
+	codes: {}, // code blocks written by hand, the files of codecustom/: see codes.js
+	changedCodes: new Set(), // those that have not been downloaded since they were changed
 	siteFound: false, // was cfg/site.jsonc in the folder?
 	saved: false, // is it in the local storage?
 	edited: false, // has the structure been changed in the editor?
@@ -37,6 +38,7 @@ function showTab(name) {
 
 // OPEN FILES: [{name, text}], with a name relative to the project folder
 function openProject(files, title = '') {
+	if (!mayLoseCodes()) return;
 	byId('title').value = title;
 	const find = name => files.find(file => file.name == name)?.text;
 	try
@@ -44,7 +46,8 @@ function openProject(files, title = '') {
 		project.responses = find('cfg/openapi_responses.json') ? readJson('cfg/openapi_responses.json', find('cfg/openapi_responses.json')) : DEFAULT_RESPONSES;
 		project.extraPaths = find('cfg/openapi_paths.json') ? readJson('cfg/openapi_paths.json', find('cfg/openapi_paths.json')) : {};
 	}
-	catch (error) { return alert(error.message); }
+	catch (error) { return alert(translateWarning(error.message)); }
+	project.changedCodes.clear();
 	project.codes = Object.fromEntries(files.filter(file => file.name.startsWith('codecustom/')).map(file => [file.name, file.text]));
 	// Migrations change an existing database: unchecked, because the final structure is usually in the other files
 	project.sql = files.filter(file => file.name.endsWith('.sql')).map(file => ({...file, used: !/migration/i.test(file.name)}));
@@ -64,20 +67,20 @@ function readStructure(site, edited = false) {
 
 	const list = byId('open_list');
 	list.replaceChildren();
-	if (!project.sql.length) return node(list, 'p', 'No .sql file found.', {className: 'warning'});
-	node(list, 'h2', '.sql files read');
+	if (!project.sql.length) return node(list, 'p', T('No .sql file found.'), {className: 'warning'});
+	node(list, 'h2', T('.sql files read'));
 	for (const file of project.sql)
 	{
 		const label = node(node(list, 'div'), 'label');
 		node(label, 'input', '', {type: 'checkbox', checked: file.used, onchange: event => { file.used = event.target.checked; readStructure(site); }});
 		label.append(` ${file.name}`);
 	}
-	node(list, 'h2', 'Structure found');
-	for (const [base, tables] of bases) node(list, 'p', `${base}: ${tables.size} table(s), ${[...tables.keys()].sort().join(', ')}`);
-	for (const warning of warnings) node(list, 'p', warning, {className: 'warning'});
-	node(list, 'button', 'Show the diagram', {className: 'main', onclick: () => showTab('design')});
+	node(list, 'h2', T('Structure found'));
+	for (const [base, tables] of bases) node(list, 'p', T`${base}: ${tables.size} table(s), ${[...tables.keys()].sort().join(', ')}`);
+	for (const warning of warnings) node(list, 'p', translateWarning(warning), {className: 'warning'});
+	node(list, 'button', T('Show the diagram'), {className: 'main', onclick: () => showTab('design')});
 	list.append(' ');
-	node(list, 'button', 'Generate', {onclick: () => showTab('generate')});
+	node(list, 'button', T('Generate'), {onclick: () => showTab('generate')});
 }
 
 // Settings suggested when the folder has none
@@ -123,12 +126,13 @@ function siteRule(name) {
 const STORAGE = 'jsmakeapi';
 function saveProject() {
 	const {extraPaths, codes, siteFound, edited, responses} = project;
-	const saved = {title: byId('title').value, sql: allSql(), site: byId('site').value, extraPaths, codes, siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
+	const saved = {title: byId('title').value, sql: allSql(), site: byId('site').value, extraPaths, codes, changedCodes: [...project.changedCodes], siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
 	try { localStorage.setItem(STORAGE, JSON.stringify(saved)); project.saved = true; }
 	catch { project.saved = false; } // storage full or refused by the browser
-	byId('storage').textContent = project.saved ? 'Saved in the local storage of this browser, on this computer only.' : 'This browser cannot save the project: download your files before leaving.';
+	byId('storage').textContent = project.saved ? T('Saved in the local storage of this browser, on this computer only.') : T('This browser cannot save the project: download your files before leaving.');
 	byId('forget').hidden = !project.saved;
-	document.title = `${byId('title').value.trim() || 'jsmakeapi'}: make your API in a minute`;
+	showCodeReminder();
+	document.title = T`${byId('title').value.trim() || 'jsmakeapi'}: make your API in a minute`;
 }
 
 function restoreProject() {
@@ -136,8 +140,8 @@ function restoreProject() {
 	try { saved = JSON.parse(localStorage.getItem(STORAGE)); }
 	catch { return; }
 	if (!saved) return;
-	const {extraPaths, codes, siteFound, responses} = saved;
-	Object.assign(project, {extraPaths, codes, siteFound, responses: responses ?? DEFAULT_RESPONSES, sql: [{name: 'project saved in this browser', text: saved.sql, used: true}]});
+	const {extraPaths, codes, changedCodes, siteFound, responses} = saved;
+	Object.assign(project, {extraPaths, codes, changedCodes: new Set(changedCodes), siteFound, responses: responses ?? DEFAULT_RESPONSES, sql: [{name: 'project saved in this browser', text: saved.sql, used: true}]});
 	byId('title').value = saved.title ?? '';
 	readStructure(saved.site, saved.edited);
 	showTab('design');
@@ -152,6 +156,16 @@ function forgetResult() {
 
 function runGenerator() {
 	forgetResult();
+	if (!generateProject()) return;
+	overviewShow();
+	showLostCodes();
+}
+
+// Also called after each change of a code block, without closing the editor. Returns false if nothing could be written
+function generateProject() {
+	byId('messages').replaceChildren();
+	byId('files').replaceChildren();
+	byId('generate_zip').disabled = true;
 	let result;
 	try
 	{
@@ -164,28 +178,40 @@ function runGenerator() {
 			firstRun: byId('first_run').checked
 		});
 	}
-	catch (error) { return message(error.message); }
-	for (const warning of result.warnings) message(warning);
+	catch (error) { message(translateWarning(error.message)); return false; }
+	for (const warning of result.warnings) message(translateWarning(warning));
 
 	project.files = result.files;
 	if (!project.siteFound) project.files.push({name: 'cfg/site.jsonc', text: byId('site').value});
-	if (!result.overview.length) return;
+	if (!result.overview.length) return false;
+	// The code blocks go with the rest: the archive holds the whole project
+	for (const file in project.codes) project.files.push({name: file, text: project.codes[file]});
 	// The edited structure goes with the rest, otherwise it would be lost
 	if (project.edited) for (const [base, tables] of project.bases) project.files.push({name: `sql/${base}.sql`, text: writeSql(base, tables, designer.positions)});
-	message(`${project.files.length} files written in this page.`, 'success');
+	message(T`${project.files.length} files written in this page.`, 'success');
 	byId('generate_zip').disabled = false;
 	OVERVIEW = result.overview;
-	overviewShow();
+	if (byId('overview_table')) overviewTable();
 
 	const list = byId('files');
-	node(list, 'h2', 'Files');
+	node(list, 'h2', T('Files'));
 	const show = ({name, text}) => {
 		const details = node(list, 'details');
-		node(details, 'summary', `${name} (${text.split('\n').length} lines)`);
+		node(details, 'summary', T`${name} (${text.split('\n').length} lines)`);
 		details.ontoggle = () => { if (details.open && !details.querySelector('pre')) node(details, 'pre', text); };
 	};
-	project.files.filter(file => !file.name.startsWith('codecustom/')).forEach(show);
-	show({name: 'Texts to translate, not in the archive', text: result.translations.join('\n')});
+	project.files.filter(file => !file.name.startsWith('codecustom/') || codeText(file.name)).forEach(show);
+	show({name: T('Texts to translate, not in the archive'), text: result.translations.join('\n')});
+	return true;
+}
+
+// DOWNLOAD THE ARCHIVE: everything needed to open the project again later, on this computer or another
+function downloadArchive() {
+	// If the settings have a mistake, at least save what was written by hand
+	if (!generateProject()) project.files = [...Object.entries(project.codes).map(([name, text]) => ({name, text})), {name: 'cfg/site.jsonc', text: byId('site').value}, {name: 'sql/project.sql', text: allSql()}];
+	download(`${archiveName()}.zip`, zipFile(project.files));
+	project.changedCodes.clear();
+	saveProject();
 }
 
 // The archive has the title of the project, without the characters that Windows or macOS refuse in a file name
@@ -225,19 +251,25 @@ byId('open_files').onchange = async event => {
 };
 byId('open_example').onclick = () => openProject([{name: 'example/club.sql', text: EXAMPLE_SQL}]);
 byId('open_empty').onclick = () => {
+	if (!mayLoseCodes()) return;
+	project.changedCodes.clear();
 	openProject([]);
 	showTab('design');
 	addBase();
 };
 // Do not lose an edited diagram by closing the page
-addEventListener('beforeunload', event => { if (project.edited && !project.saved) event.preventDefault(); });
+addEventListener('beforeunload', event => { if ((project.edited || project.changedCodes.size) && !project.saved) event.preventDefault(); });
+// Two tabs would erase each other's work
+addEventListener('storage', event => {
+	if ((event.key == STORAGE) && event.newValue) alert(T('This project has just been changed in another tab. Reload this tab before going on here, otherwise the work of the other one would be lost.'));
+});
 byId('site').oninput = byId('title').oninput = saveProject;
 byId('forget').onclick = () => {
-	if (!confirm('Delete the project from this browser? Files you have downloaded are not touched.')) return;
+	if (!mayLoseCodes() || !confirm(T('Delete the project from this browser? Files you have downloaded are not touched.'))) return;
 	localStorage.removeItem(STORAGE);
 	project.edited = false;
 	byId('title').value = '';
 	location.reload();
 };
 byId('generate_run').onclick = runGenerator;
-byId('generate_zip').onclick = () => download(`${archiveName()}.zip`, zipFile(project.files));
+byId('generate_zip').onclick = downloadArchive;

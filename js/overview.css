@@ -11,11 +11,11 @@
 #overview .owner { background-color:#2370cd; color:white; }
 #overview .admin { background-color:#0e3d7e; color:white; }
 #overview .none { color:#666666; text-align:center; }
-/* One small square per fragment A, B, C */
+/* One small square per code block A, B, C */
 #overview .hook { display:inline-block; min-width:14px; margin-left:3px; text-align:center; font-size:10px; border:1px solid currentColor; border-radius:3px; opacity:0.45; }
 #overview .integrated, #overview .waiting, #overview .error { opacity:1; font-weight:bold; border-color:white; padding:0 2px; }
 #overview .integrated { background-color:#006c10; color:white; }
 #overview .waiting { background-color:#fbb315; color:black; }
 #overview .error { background-color:#dc3c3d; color:white; }
-#overview_detail { position:fixed; right:10px; top:10px; width:46%; max-height:92vh; overflow:auto; padding:12px; background-color:white; border:1px solid #666666; box-shadow:0 2px 12px silver; }
+#overview_detail { position:fixed; right:10px; top:10px; width:60%; z-index:2; max-height:92vh; overflow:auto; padding:12px; background-color:white; border:1px solid #666666; box-shadow:0 2px 12px silver; }
 #overview_detail pre { background-color:#f4f3ee; padding:8px; tab-size:4; white-space:pre-wrap; }

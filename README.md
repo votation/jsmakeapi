@@ -43,6 +43,8 @@ Open `index.html`, then:
 
 Your work is saved as you go in the local storage of the browser, on your computer only, and it is there again next time. "Forget this project" deletes it. The project title gives its name to the archive. A browser may clear this storage: download your files to keep them.
 
+The page is in English or in French: choose the flag at the top. To add a language, copy `js/french.js`, translate it, then add its flag in `index.html`.
+
 A server is a database and the API that serves it. "All servers" shows them side by side. A field can point to a record of another server: MySQL knows nothing of this link, so it is written in the settings (`external_references`) and the API checks it.
 
 ![Two linked servers](example/servers.png)
@@ -160,7 +162,9 @@ The first run, with `FILES`, creates empty files in `codecustom/`, three per met
 - `B`: after the checks, before the SQL;
 - `C`: after the SQL, before the answer.
 
-Fill in the ones you need, then run the generator again: it puts the code into the API. Example in `codecustom/club_outings_post_B.php`:
+In the browser, open a method in the overview (or "Write the code of its methods" in the panel of a table) and write each block there. It is saved at each key pressed, in this browser only. **This is the one part of your project that cannot be generated again**: a red reminder stays at the top of the page until you download the archive. To go on later, or on another computer, unzip the archive and open its folder.
+
+With the PHP version, fill in the files you need, then run the generator again: it puts the code into the API. Example in `codecustom/club_outings_post_B.php`:
 
 ```php
 <?php
@@ -168,7 +172,7 @@ Fill in the ones you need, then run the generator again: it puts the code into t
 	if (strtotime($outing["day"]) < time() + 7 * 86400) http_reply(400, "outings_day_too_soon");
 ```
 
-A line starting with `// ON HOLD` leaves the fragment out. If a fragment has a syntax error, the API of that database is not rewritten and the error is shown. The PHP version checks the whole syntax, the JavaScript version only parentheses and braces.
+A line starting with `// ON HOLD` leaves the block out. If a block has a syntax error, the API of that database is not rewritten and the error is shown. The PHP version checks the whole syntax, the JavaScript version only parentheses and braces.
 
 ## What is still missing
 

@@ -27,3 +27,10 @@ textarea { width: 100%; tab-size: 4; padding: 8px; border: 1px solid #8a887f; bo
 #files pre { max-height: 400px; overflow: auto; background-color: #f4f3ee; padding: 8px; tab-size: 4; }
 #logo { float: left; width: 100px; margin: 4px 18px 0 0; }
 nav { clear: left; }
+#languages { float: right; margin: 0 0 0 16px; }
+#languages button { padding: 3px 8px; font-size: 13px; }
+#languages svg { width: 20px; height: 12px; vertical-align: -1px; }
+#languages .current { border-color: #0e3d7e; box-shadow: 0 0 0 1px #0e3d7e; }
+#code_reminder { clear: left; padding: 8px 12px; border: 2px solid #a3161b; border-radius: 6px; background-color: white; color: #a3161b; }
+#overview_detail textarea { background-color: #fbfaf7; }
+.code_state { margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-size: 12px; font-weight: normal; background-color: #e6e4dc; }

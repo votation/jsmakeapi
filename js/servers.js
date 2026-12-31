@@ -24,7 +24,7 @@ function writeExternalLinks(links) {
 		const [base, table] = from.split('.');
 		((rule[base] ??= {})[table] ??= {})[field] = to;
 	}
-	if (!setSiteRule('external_references', rule)) alert('external_references is spread over several lines in your settings: change it there by hand.');
+	if (!setSiteRule('external_references', rule)) alert(T('external_references is spread over several lines in your settings: change it there by hand.'));
 }
 
 function setExternalLink(table, field, to) {
@@ -58,7 +58,8 @@ function renameServer(base, name) {
 		for (const key of table.foreignKeys) if (key.base == base) key.base = name;
 	}
 	designer.positions = Object.fromEntries(Object.entries(designer.positions).map(([key, place]) => [move(key), place]));
-	project.codes = Object.fromEntries(Object.entries(project.codes).map(([file, code]) => [file.replace(`codecustom/${base}_`, () => `codecustom/${name}_`), code]));
+	designer.history.at(-1).renamed = {server: true, from: base, to: name};
+	renameServerCodes(base, name);
 	updateExternalLinks(`${base}.`, `${name}.`);
 }
 
@@ -84,7 +85,7 @@ function drawServers() {
 	{
 		const box = node(paper, 'div', '', {className: 'box server'});
 		const title = node(box, 'div', '', {className: 'box_title'});
-		node(title, 'button', base, {className: 'box_name', title: 'Open this server', onclick: () => openServer(base)});
+		node(title, 'button', base, {className: 'box_name', title: T('Open this server'), onclick: () => openServer(base)});
 		for (const name of tables.keys())
 			if (!HIDDEN_TABLES.includes(name)) node(box, 'button', name, {className: 'box_field', onclick: () => openServer(base, name)}).dataset.field = name;
 		// Two servers per line, so that a link never passes behind a third one
@@ -94,7 +95,7 @@ function drawServers() {
 		if (boxes.size % 2) x += 380;
 		else { x = 24; y = lowest + 40; }
 	}
-	if (!boxes.size) node(paper, 'p', 'No server yet. Create one, or open .sql files.', {className: 'note'});
+	if (!boxes.size) node(paper, 'p', T('No server yet. Create one, or open .sql files.'), {className: 'note'});
 
 	const svg = drawingArea(boxes);
 	for (const {from, field, to} of externalLinks())
@@ -109,7 +110,7 @@ function drawServers() {
 function drawServerPanel() {
 	const panel = byId('panel');
 	panel.replaceChildren();
-	node(panel, 'p', 'Click a server to draw its tables. To link two servers, open a table and choose which record a field points to.', {className: 'note'});
+	node(panel, 'p', T('Click a server to draw its tables. To link two servers, open a table and choose which record a field points to.'), {className: 'note'});
 	for (const base of project.bases.keys())
 	{
 		node(panel, 'h3', base);
@@ -117,9 +118,10 @@ function drawServerPanel() {
 			const name = cleanName(value);
 			if (name && !project.bases.has(name)) renameServer(base, name);
 		});
-		node(panel, 'button', 'Delete the server', {className: 'danger', onclick: () => edit(() => removeServer(base))});
+		node(panel, 'button', T('Delete the server'), {className: 'danger', onclick: () => edit(() => removeServer(base))});
 	}
 }
 
 // Everything is loaded: reopen the project of the last visit
+translatePage();
 restoreProject();

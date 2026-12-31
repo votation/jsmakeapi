@@ -46,9 +46,11 @@ function edit(change) {
 }
 
 function undo() {
-	const {sql, site} = designer.history.pop();
+	const {sql, site, renamed} = designer.history.pop();
 	const before = readSql([{name: 'before', text: sql}]);
 	byId('site').value = site;
+	if (renamed?.server) renameServerCodes(renamed.to, renamed.from);
+	else if (renamed) renameCodes(renamed.base, renamed.to, renamed.from);
 	project.bases = before.bases;
 	designer.positions = before.positions;
 	structureChanged();
@@ -119,9 +121,9 @@ function addTable() {
 
 // A new database takes from the example what lib/init_api.php and lib/login.php expect: accounts, rights and logs
 function addBase() {
-	const name = cleanName(prompt('Name of the new server:') ?? '');
+	const name = cleanName(prompt(T('Name of the new server:')) ?? '');
 	if (!name) return;
-	if (project.bases.has(name)) return alert(`The server ${name} already exists.`);
+	if (project.bases.has(name)) return alert(T`The server ${name} already exists.`);
 	edit(() => {
 		const example = readSql([{name: 'club', text: EXAMPLE_SQL.replaceAll('club.', `${name}.`).replace(/DATABASE( IF EXISTS)? club/g, `DATABASE$1 ${name}`)}]).bases.get(name);
 		const tables = new Map(['citizens', 'administrators', ...HIDDEN_TABLES].map(table => [table, example.get(table)]));
@@ -141,6 +143,8 @@ function renameTable(table, name) {
 	updateExternalLinks(`${table.base}.${table.name}`, `${table.base}.${name}`);
 	designer.positions[`${table.base}.${name}`] = designer.positions[`${table.base}.${table.name}`];
 	delete designer.positions[`${table.base}.${table.name}`];
+	designer.history.at(-1).renamed = {base: table.base, from: table.name, to: name};
+	if (renameCodes(table.base, table.name, name)) alert(T`The code blocks of this table follow its new name. In their text, change the names yourself: $${table.name.slice(0, -1)} is now $${name.slice(0, -1)}.`);
 	table.name = name;
 	tables.clear();
 	for (const other of order) tables.set(other.name, other);
@@ -270,7 +274,7 @@ function drawSchema() {
 	const tables = [...designerTables().values()].filter(table => !HIDDEN_TABLES.includes(table.name));
 	const boxes = new Map();
 	for (const table of tables) boxes.set(table.name, drawTable(paper, table));
-	if (!tables.length) node(paper, 'p', 'No table yet. Create one, or open .sql files.', {className: 'note'});
+	if (!tables.length) node(paper, 'p', T('No table yet. Create one, or open .sql files.'), {className: 'note'});
 
 	// A table without a known place: tidy up everything
 	if (tables.some(table => !designer.positions[`${table.base}.${table.name}`])) arrange(tables, boxes);
@@ -290,7 +294,7 @@ function drawTable(paper, table) {
 	box.dataset.table = table.name;
 	const title = node(box, 'div', '', {className: 'box_title', title: table.comment});
 	node(title, 'button', table.name, {className: 'box_name', onclick: () => selectTable(table.name)});
-	const link = node(title, 'span', '⟶', {className: 'box_link', title: 'Drag to another table to link them'});
+	const link = node(title, 'span', '⟶', {className: 'box_link', title: T('Drag to another table to link them')});
 	const {words} = readComment(table.comment);
 	if (words.length) node(box, 'div', words.join(' '), {className: 'box_mode'});
 	const fields = [...table.columns.values()].filter(column => !STANDARD_FIELDS.includes(column.name));
@@ -302,7 +306,7 @@ function drawTable(paper, table) {
 		node(line, 'span', column.name + (column.nullable ? '' : ' *'));
 		node(line, 'span', column.type.replace(/^(enum|set)\(.*/, '$1'), {className: 'box_type'});
 	}
-	if (shown.length < fields.length) node(box, 'div', `${fields.length} fields`, {className: 'box_type'});
+	if (shown.length < fields.length) node(box, 'div', T`${fields.length} fields`, {className: 'box_type'});
 
 	title.onpointerdown = event => dragBox(event, box, table);
 	link.onpointerdown = event => dragLink(event, box, table);
@@ -444,7 +448,7 @@ function arrange(tables, boxes) {
 // One line of the form. save(value) is called when the value changes
 function formLine(parent, title, tag, properties, save) {
 	const label = node(parent, 'label', '', {className: 'line'});
-	node(label, 'span', title);
+	node(label, 'span', T(title));
 	const input = node(label, tag, '', properties);
 	input.onchange = () => edit(() => save(input.type == 'checkbox' ? input.checked : input.value));
 	return input;
@@ -460,20 +464,22 @@ function drawPanel() {
 	const panel = byId('panel');
 	panel.replaceChildren();
 	const table = currentTable();
-	if (!table) return node(panel, 'p', 'Click a table to edit it. Drag the arrow ⟶ from one table to another to link them.', {className: 'note'});
+	if (!table) return node(panel, 'p', T('Click a table to edit it. Drag the arrow ⟶ from one table to another to link them.'), {className: 'note'});
 
 	const {words, text} = readComment(table.comment);
 	formLine(panel, 'Name, plural', 'input', {id: 'table_name', value: table.name}, value => {
 		const name = cleanName(value);
 		if (name && !designerTables().has(name)) renameTable(table, name);
 	});
-	node(panel, 'p', `A single record is called “${table.name.slice(0, -1)}” in the API.`, {className: 'note'});
-	formChoice(panel, 'Rights', TABLE_MODES, words[0] ?? '', value => { table.comment = writeComment(value ? [value] : [], text); });
+	node(panel, 'p', T`A single record is called “${table.name.slice(0, -1)}” in the API.`, {className: 'note'});
+	formChoice(panel, 'Rights', Object.fromEntries(Object.entries(TABLE_MODES).map(([word, text]) => [word, T(text)])), words[0] ?? '', value => { table.comment = writeComment(value ? [value] : [], text); });
 	formLine(panel, 'Description', 'input', {value: text}, value => { table.comment = writeComment(words, value); });
 	if ((words[0] == 'PUBLISHED') && !table.columns.has('published'))
-		node(panel, 'button', 'Add the published field', {onclick: () => edit(() => addField(table, newColumn('published', 'datetime', 'Date of publication')))});
+		node(panel, 'button', T('Add the published field'), {onclick: () => edit(() => addField(table, newColumn('published', 'datetime', 'Date of publication')))});
 
-	node(panel, 'h3', 'Fields');
+	if (!HIDDEN_TABLES.includes(table.name)) node(node(panel, 'p'), 'button', T('Write the code of its methods'), {id: 'open_codes', onclick: () => openCodes(table)});
+
+	node(panel, 'h3', T('Fields'));
 	for (const column of table.columns.values())
 	{
 		if (STANDARD_FIELDS.includes(column.name)) continue;
@@ -482,13 +488,13 @@ function drawPanel() {
 		node(line, 'span', (isLinked(table, column.name)?.table ?? externalLink(table, column.name)) || column.type.replace(/^(enum|set)\(.*/, '$1'), {className: 'box_type'});
 		if (open) drawField(panel, table, column);
 	}
-	node(panel, 'p', '* required. The fields uuid, created, created_by, updated and updated_by are in every table.', {className: 'note'});
+	node(panel, 'p', T('* required. The fields uuid, created, created_by, updated and updated_by are in every table.'), {className: 'note'});
 	const buttons = node(panel, 'p');
-	node(buttons, 'button', 'Add a field', {id: 'add_field', onclick: () => {
+	node(buttons, 'button', T('Add a field'), {id: 'add_field', onclick: () => {
 		edit(() => { designer.field = freeName(table.columns, 'field'); addField(table, newColumn(designer.field, 'varchar(255)', '')); });
 		byId('field_name').select();
 	}});
-	node(buttons, 'button', 'Delete the table', {className: 'danger', onclick: () => edit(() => removeTable(table))});
+	node(buttons, 'button', T('Delete the table'), {className: 'danger', onclick: () => edit(() => removeTable(table))});
 }
 
 // THE DETAILS OF A FIELD
@@ -505,7 +511,7 @@ function drawField(panel, table, column) {
 	formLine(box, 'MySQL type', 'input', {id: 'field_type', value: column.type, spellcheck: false}, value => {
 		const type = checkType(value);
 		if (type) changeType(table, column, type);
-		else alert(`“${value}” is not a known MySQL type. Examples: varchar(80), decimal(8,2), enum('YES','NO')`);
+		else alert(T`“${value}” is not a known MySQL type. Examples: varchar(80), decimal(8,2), enum('YES','NO')`);
 	});
 	if (column.type == 'char(36)')
 	{
@@ -514,7 +520,7 @@ function drawField(panel, table, column) {
 		for (const [base, tables] of project.bases)
 			if (base != table.base) targets.push(...[...tables.keys()].filter(name => !HIDDEN_TABLES.includes(name)).map(name => `${base}.${name}`));
 		const current = isLinked(table, column.name)?.table ?? externalLink(table, column.name);
-		formChoice(box, 'Points to a record of', {'': 'no table', ...Object.fromEntries(targets.map(name => [name, name]))}, current, target => {
+		formChoice(box, 'Points to a record of', {'': T('no table'), ...Object.fromEntries(targets.map(name => [name, name]))}, current, target => {
 			setLink(table, column.name, target.includes('.') ? '' : target);
 			setExternalLink(table, column.name, target.includes('.') ? target : '');
 		});
@@ -530,28 +536,28 @@ function drawField(panel, table, column) {
 	if (/^(var)?char|text$/.test(column.type) && (column.type != 'char(36)') && !words.some(isKindWord))
 	{
 		const pattern = readPattern(table, column.name);
-		formLine(box, 'Regular expression', 'input', {id: 'field_pattern', value: pattern, placeholder: 'none', spellcheck: false}, value => {
+		formLine(box, 'Regular expression', 'input', {id: 'field_pattern', value: pattern, placeholder: T('none'), spellcheck: false}, value => {
 			try { new RegExp(value, 'u'); }
-			catch { return alert(`“${value}” is not a valid regular expression.`); }
+			catch { return alert(T`“${value}” is not a valid regular expression.`); }
 			setPattern(table, column.name, value);
 		});
 	}
 	formLine(box, 'Required', 'input', {type: 'checkbox', checked: !column.nullable}, value => {
 		column.nullable = !value;
 	});
-	formLine(box, 'Default value', 'input', {value: column.default ?? '', placeholder: 'none'}, value => { column.default = value === '' ? null : value; });
+	formLine(box, 'Default value', 'input', {value: column.default ?? '', placeholder: T('none')}, value => { column.default = value === '' ? null : value; });
 	formLine(box, 'Description', 'input', {value: text}, value => { column.comment = writeComment(words, value); });
 	for (const word in FIELD_WORDS)
 	{
 		const input = formLine(box, word, 'input', {type: 'checkbox', checked: words.includes(word)}, value => {
 			column.comment = writeComment(value ? [...words, word] : words.filter(other => other != word), text);
 		});
-		node(input.parentNode, 'small', FIELD_WORDS[word]);
+		node(input.parentNode, 'small', T(FIELD_WORDS[word]));
 	}
 	const buttons = node(box, 'p');
-	node(buttons, 'button', '↑', {title: 'Move up', onclick: () => edit(() => moveField(table, column.name, -1))});
-	node(buttons, 'button', '↓', {title: 'Move down', onclick: () => edit(() => moveField(table, column.name, 1))});
-	node(buttons, 'button', 'Delete the field', {className: 'danger', onclick: () => edit(() => removeField(table, column.name))});
+	node(buttons, 'button', '↑', {title: T('Move up'), onclick: () => edit(() => moveField(table, column.name, -1))});
+	node(buttons, 'button', '↓', {title: T('Move down'), onclick: () => edit(() => moveField(table, column.name, 1))});
+	node(buttons, 'button', T('Delete the field'), {className: 'danger', onclick: () => edit(() => removeField(table, column.name))});
 }
 
 function changeType(table, column, type) {
@@ -573,7 +579,7 @@ function designerShow() {
 	if (!currentTable()) designer.table = '';
 
 	const select = byId('designer_base');
-	select.replaceChildren(new Option('All servers', ALL_SERVERS, false, all), ...bases.map(base => new Option(base, base, false, base == designer.base)));
+	select.replaceChildren(new Option(T('All servers'), ALL_SERVERS, false, all), ...bases.map(base => new Option(base, base, false, base == designer.base)));
 	byId('designer_undo').disabled = !designer.history.length;
 	for (const id of ['designer_table', 'designer_arrange', 'designer_save']) byId(id).disabled = all || !designer.base;
 	byId('designer_fields').checked = designer.allFields;
