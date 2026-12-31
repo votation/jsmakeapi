@@ -3,7 +3,7 @@
 DICTIONARIES.fr = {
 	// The page
 	'<b>Make your multi-server API in a minute. Free and private.</b><br> Draw your servers, tables and fields, then get the PHP, rewrite rules, OpenAPI docs, JavaScript library, translation files and example pages. Your schema never leaves your browser, everything is stored in its local storage. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>':
-		'<b>Créez votre API multi-serveurs en une minute. Gratuit et confidentiel.</b><br> Dessinez vos serveurs, vos tables et vos champs, puis récupérez le PHP, les règles de réécriture, la documentation OpenAPI, la bibliothèque JavaScript, les fichiers de traduction et des pages d'exemple. Votre schéma ne quitte jamais votre navigateur : tout est gardé dans son stockage local. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Code source sur GitHub</a>',
+		'<b>Créez votre API multi-serveurs en une minute. Gratuit et confidentiel.</b><br> Dessinez vos serveurs, vos tables et vos champs, puis récupérez le PHP, les règles de réécriture, la documentation OpenAPI, la bibliothèque JavaScript, les fichiers de traduction et des pages d\'exemple. Votre schéma ne quitte jamais votre navigateur : tout est gardé dans son stockage local. <a href="https://github.com/votation/jsmakeapi" target="_blank" rel="noopener noreferrer">Code source sur GitHub</a>',
 	'{1}: make your API in a minute': '{1} : créez votre API en une minute',
 	'Project title': 'Titre du projet',
 	'Forget this project': 'Oublier ce projet',
