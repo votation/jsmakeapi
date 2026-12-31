@@ -6,8 +6,19 @@ function siteLanguages() {
 	const rule = siteRule('languages');
 	return Array.isArray(rule) && rule.length ? rule : ['en'];
 }
+// Languages that some browsers cannot name
+const RARE_LANGUAGES = {
+	aa: 'Afar', ab: 'Abkhazian', av: 'Avaric', ba: 'Bashkir', bi: 'Bislama', bo: 'Tibetan', ce: 'Chechen', ch: 'Chamorro',
+	cr: 'Cree', cu: 'Church Slavic', cv: 'Chuvash', dz: 'Dzongkha', ff: 'Fula', fj: 'Fijian', gv: 'Manx', ho: 'Hiri Motu',
+	hz: 'Herero', ie: 'Interlingue', ii: 'Sichuan Yi', ik: 'Inupiaq', io: 'Ido', iu: 'Inuktitut', kg: 'Kongo', ki: 'Kikuyu',
+	kj: 'Kuanyama', kl: 'Kalaallisut', kr: 'Kanuri', ks: 'Kashmiri', kv: 'Komi', kw: 'Cornish', li: 'Limburgish', lu: 'Luba-Katanga',
+	mh: 'Marshallese', na: 'Nauru', nd: 'North Ndebele', ng: 'Ndonga', nr: 'South Ndebele', nv: 'Navajo', oj: 'Ojibwa', os: 'Ossetic',
+	pi: 'Pali', rn: 'Rundi', sc: 'Sardinian', se: 'Northern Sami', sg: 'Sango', ss: 'Swati', ty: 'Tahitian', ve: 'Venda',
+	vo: 'Volapük', za: 'Zhuang'
+};
 function languageTitle(code) {
-	const name = new Intl.DisplayNames([document.documentElement.lang], {type: 'language'}).of(code);
+	const known = new Intl.DisplayNames([document.documentElement.lang], {type: 'language'}).of(code);
+	const name = (known == code) && RARE_LANGUAGES[code] ? T(RARE_LANGUAGES[code]) : known;
 	return `${MESSAGES.flags[code] || '🌐'} ${name}`;
 }
 function changeLanguages(languages) {
