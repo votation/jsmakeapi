@@ -165,7 +165,7 @@ For a field that points to another record, the editor asks what to do when that 
 | Choice | In SQL | Effect |
 |---|---|---|
 | refuse (by default) | nothing | the API answers `still_used_by_another_record` |
-| delete this one too | `ON DELETE CASCADE` | MySQL deletes the records that point to it, whoever owns them, even in a `[NODELETE]` table, and without running your code blocks |
+| delete this one too | `ON DELETE CASCADE` | MySQL deletes the records that point to it, whoever owns them, even in a `[NODELETE]` table, and without running their code blocks. To prevent it in some cases, write the check in block B of the delete method of the table pointed to |
 | empty this field | `ON DELETE SET NULL` | the field can no longer be required |
 
 Between two servers, MySQL checks nothing on deletion.

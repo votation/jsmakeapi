@@ -82,7 +82,8 @@ DICTIONARIES.fr = {
 	'refuse': 'refuser',
 	'delete this one too': 'supprimer aussi',
 	'empty this field': 'vider ce champ',
-	'MySQL deletes these records by itself, whoever owns them, without running your code blocks.': "MySQL supprime lui-même ces enregistrements, quel que soit leur propriétaire, sans lancer vos blocs de code.",
+	'MySQL deletes these records by itself, whoever owns them, without running their code blocks. To prevent it in some cases, write the check in block B of the Delete method of {1}.':
+		"MySQL supprime lui-même ces enregistrements, quel que soit leur propriétaire, sans lancer leurs blocs de code. Pour l'empêcher dans certains cas, écrivez le contrôle dans le bloc B de la méthode Delete de {1}.",
 	'Careful: NODELETE does not protect them from this deletion.': 'Attention : NODELETE ne les protège pas de cette suppression.',
 	'That record is on another server: MySQL cannot check whether it is deleted later.': "Cet enregistrement est sur un autre serveur : MySQL ne peut pas vérifier s'il est supprimé plus tard.",
 	'no table': 'aucune table',

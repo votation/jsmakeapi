@@ -588,7 +588,7 @@ function drawDeletion(box, table, column) {
 		'SET NULL': T('empty this field')
 	}, rule, chosen => setDeletion(column, key, chosen));
 	if (rule != 'CASCADE') return;
-	node(box, 'p', T('MySQL deletes these records by itself, whoever owns them, without running your code blocks.'), {className: 'note'});
+	node(box, 'p', T`MySQL deletes these records by itself, whoever owns them, without running their code blocks. To prevent it in some cases, write the check in block B of the Delete method of ${key.table}.`, {className: 'note'});
 	if (readComment(table.comment).words.includes('NODELETE'))
 		node(box, 'p', T('Careful: NODELETE does not protect them from this deletion.'), {className: 'warning'});
 }
