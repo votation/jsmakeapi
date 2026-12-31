@@ -266,7 +266,7 @@ function showForm(node, table, title, fields, record = {}) {
 		event.preventDefault();
 		const names = Object.keys(inputs).filter(field => !inputs[field].disabled && !(editing && (readInput(inputs[field], fields[field]) === initials[field])));
 		const wrong = names.filter(field => !checkInput(inputs[field], fields[field]));
-		if (wrong.length) return controls(inputs[wrong[0]]).find(control => control.offsetParent)?.focus(); // the first one that can be seen
+		if (wrong.length) return [inputs[wrong[0]], ...controls(inputs[wrong[0]])].find(control => control.offsetParent)?.focus(); // the first one that can be seen
 
 		const values = {};
 		for (const field of names)
@@ -294,6 +294,7 @@ function addInput(form, field, info, value, editing) {
 		: info.MULTILNG ? () => addLanguagesInput(label, value ?? '')
 		: (info.FILE && (typeof FILES != 'undefined')) ? () => addFileInput(label, info, value ?? '')
 		: info.COLOR ? () => addColorInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '')
+		: info.PHONE ? () => addPhoneInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '')
 		: info.CURRENCY ? () => addCurrencyInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '') : undefined;
 	const input = special ? special() : addNode(label, info.ENUM ? 'select' : ((info.LENGTH > 255) && !info.URL && !info.EMAIL ? 'textarea' : 'input'));
 	if (special) {} // already filled in
@@ -302,9 +303,8 @@ function addInput(form, field, info, value, editing) {
 		if (!info.REQUIRED && (info.NULLABLE == 'YES')) input.append(new Option('', ''));
 		for (const choice of info.ENUM.split('|')) input.append(new Option(shownChoice(info, choice), choice));
 	}
-	else if (input.tagName == 'INPUT') input.type = (field == 'passwd') ? 'password' : ({date: 'date', datetime: 'datetime-local', int: 'number', decimal: 'number', boolean: 'checkbox'}[info.TEST] ?? (info.EMAIL ? 'email' : info.PHONE ? 'tel' : info.URL ? 'url' : 'text'));
+	else if (input.tagName == 'INPUT') input.type = (field == 'passwd') ? 'password' : ({date: 'date', datetime: 'datetime-local', int: 'number', decimal: 'number', boolean: 'checkbox'}[info.TEST] ?? (info.EMAIL ? 'email' : info.URL ? 'url' : 'text'));
 	if (info.DIGITS) input.inputMode = 'numeric'; // the number keyboard of a phone
-	if (info.PHONE) input.placeholder = '+14155550123';
 	if (code)
 	{
 		Object.assign(input, {rows: 12, spellcheck: false});
@@ -320,7 +320,8 @@ function addInput(form, field, info, value, editing) {
 
 	addNode(label, 'small', '', 'refusal').setAttribute('role', 'alert');
 	input.onchange = () => {
-		if (info.PHONE) input.value = readInput(input, info); // show the number as it will be saved
+		// Show the number as it will be saved. When no country has its code, it stays as written, to be corrected
+		if (info.PHONE && readPhone(input.value, input.dataset.country).country) input.value = readInput(input, info);
 		checkInput(input, info);
 	};
 	return input;
@@ -388,6 +389,116 @@ function addCurrencyInput(label, value) {
 	for (const code of new Set([...(value ? [value] : []), ...Intl.supportedValuesOf('currency')])) select.append(new Option(\`\${code} \${names.of(code)}\`, code));
 	select.value = value;
 	return select;
+}
+
+// A PHONE NUMBER, written the way the visitor is used to: 06 12 34 56 78, +33 6 12..., 0033 6... or 33 6...
+// The country follows the number: +41 79... chooses Switzerland. The record holds +33612345678
+
+// For each country: its code, what is written before a number inside the country and removed after the code (- if nothing is, as in Italy),
+// and how many digits follow the code. When countries share a code, the main one is written first.
+// Source: libphonenumber (Google), December 2026, read in https://www.npmjs.com/package/libphonenumber-js version 1.13.19
+const DIAL_CODES = {
+	AC: '247 - 5', AD: '376 - 6-9', AE: '971 0 8-9', AF: '93 0 9', AL: '355 0 8-9', AM: '374 0 8', AO: '244 - 9', AR: '54 0 10-11', AT: '43 0 4-13',
+	AU: '61 0 9', AW: '297 - 7', AZ: '994 0 9', BA: '387 0 8-9', BD: '880 0 6-10', BE: '32 0 8-9', BF: '226 - 8', BG: '359 0 6-9', BH: '973 - 8',
+	BI: '257 - 8', BJ: '229 - 10', BN: '673 - 7', BO: '591 0 8', BR: '55 0 10-11', BT: '975 - 7-8', BW: '267 - 7-8', BY: '375 80 9', BZ: '501 - 7',
+	CD: '243 0 7-9', CF: '236 - 8', CG: '242 - 9', CH: '41 0 9', CI: '225 - 10', CK: '682 - 5', CL: '56 - 9', CM: '237 - 9', CN: '86 0 7-11',
+	CO: '57 0 8-10', CR: '506 - 8', CU: '53 0 6-8', CV: '238 - 7', CW: '599 - 7-8', CY: '357 - 8', CZ: '420 - 9', DE: '49 0 5-11', DJ: '253 - 8',
+	DK: '45 - 8', DZ: '213 0 8-9', EC: '593 0 8-9', EE: '372 - 7-8', EG: '20 0 8-10', ER: '291 0 7', ES: '34 - 9', ET: '251 0 9', FI: '358 0 5-10',
+	FJ: '679 - 7', FK: '500 - 5', FM: '691 - 7', FO: '298 - 6', FR: '33 0 9', GA: '241 - 7-8', GB: '44 0 9-10', GE: '995 0 9', GF: '594 0 9',
+	GH: '233 0 9', GI: '350 - 8', GL: '299 - 6', GM: '220 - 7-9', GN: '224 - 8-9', GP: '590 0 9', GQ: '240 - 9', GR: '30 - 10', GT: '502 - 8',
+	GW: '245 - 9', GY: '592 - 7', HK: '852 - 8', HN: '504 - 8', HR: '385 0 8-9', HT: '509 - 8', HU: '36 06 8-9', ID: '62 0 7-12', IE: '353 0 7-9',
+	IL: '972 0 8-9', IN: '91 0 10', IO: '246 - 7', IQ: '964 0 8-10', IR: '98 0 6-10', IS: '354 - 7-9', IT: '39 - 6-10', JO: '962 0 8-9', JP: '81 0 9-10',
+	KE: '254 0 7-9', KG: '996 0 9', KH: '855 0 8-9', KI: '686 0 5-8', KM: '269 - 7', KP: '850 0 8-10', KR: '82 0 5-10', KW: '965 - 8', LA: '856 0 8-10',
+	LB: '961 0 7-8', LI: '423 0 7-9', LK: '94 0 9', LR: '231 0 7-9', LS: '266 - 8', LT: '370 0 8', LU: '352 - 4-9', LV: '371 - 8', LY: '218 0 9',
+	MA: '212 0 9', MC: '377 0 8-9', MD: '373 0 8', ME: '382 0 8', MG: '261 0 9', MH: '692 - 7', MK: '389 0 8', ML: '223 - 8', MM: '95 0 6-10',
+	MN: '976 0 8', MO: '853 - 8', MQ: '596 0 9', MR: '222 - 8', MT: '356 - 8', MU: '230 - 7-8', MV: '960 - 7', MW: '265 0 7-9', MX: '52 - 10',
+	MY: '60 0 8-10', MZ: '258 - 8-9', NA: '264 0 8-9', NC: '687 - 6', NE: '227 - 8', NF: '672 - 6', NG: '234 0 10', NI: '505 - 8', NL: '31 0 9-11',
+	NO: '47 - 8', NP: '977 0 8-10', NR: '674 - 7', NU: '683 - 4-7', NZ: '64 0 8-10', OM: '968 - 8', PA: '507 - 7-8', PE: '51 0 8-9', PF: '689 - 8',
+	PG: '675 - 7-8', PH: '63 0 6-10', PK: '92 0 9-10', PL: '48 - 7-9', PM: '508 0 6-9', PS: '970 0 8-9', PT: '351 - 9', PW: '680 - 7', PY: '595 0 7-9',
+	QA: '974 - 8', RE: '262 0 9', RO: '40 0 6-9', RS: '381 0 7-10', RU: '7 8 10', RW: '250 0 8-9', SA: '966 0 9', SB: '677 - 5-7', SC: '248 - 7',
+	SD: '249 0 9', SE: '46 0 7-9', SG: '65 - 8', SH: '290 - 4-5', SI: '386 0 8', SK: '421 0 6-9', SL: '232 0 8', SM: '378 - 8', SN: '221 - 9',
+	SO: '252 0 6-9', SR: '597 - 6-7', SS: '211 0 9', ST: '239 - 7', SV: '503 - 8', SY: '963 0 8-9', SZ: '268 - 8', TD: '235 - 8', TG: '228 - 8',
+	TH: '66 0 8-9', TJ: '992 - 9', TK: '690 - 4-7', TL: '670 - 7-8', TM: '993 8 8', TN: '216 - 8', TO: '676 - 5-7', TR: '90 0 10', TV: '688 - 5-7',
+	TW: '886 0 8-9', TZ: '255 0 9', UA: '380 0 9', UG: '256 0 9', US: '1 - 10', UY: '598 0 8', UZ: '998 - 9', VE: '58 0 10', VN: '84 0 9',
+	VU: '678 - 5-7', WF: '681 - 6', WS: '685 - 5-10', XK: '383 0 8', YE: '967 0 7-9', ZA: '27 0 5-9', ZM: '260 0 9', ZW: '263 0 9', AG: '1 - 10',
+	AI: '1 - 10', AS: '1 - 10', AX: '358 0 6-10', BB: '1 - 10', BL: '590 0 9', BM: '1 - 10', BQ: '599 - 7', BS: '1 - 10', CA: '1 - 10', CC: '61 0 9',
+	CX: '61 0 9', DM: '1 - 10', DO: '1 - 10', EH: '212 0 9', GD: '1 - 10', GG: '44 0 10', GU: '1 - 10', IM: '44 0 10', JE: '44 0 10', JM: '1 - 10',
+	KN: '1 - 10', KY: '1 - 10', KZ: '7 8 10', LC: '1 - 10', MF: '590 0 9', MP: '1 - 10', MS: '1 - 10', PR: '1 - 10', SJ: '47 - 8', SX: '1 - 10',
+	TA: '290 - 4', TC: '1 - 10', TT: '1 - 10', VA: '39 - 6-10', VC: '1 - 10', VG: '1 - 10', VI: '1 - 10', YT: '262 0 9'
+};
+function dialCode(country) {
+	const [code, prefix, lengths] = DIAL_CODES[country].split(' ');
+	const [min, max = min] = lengths.split('-').map(Number);
+	return {code, prefix, min, max};
+}
+
+// The country proposed first: PHONE_COUNTRY if the page defines it ('CH'), or the usual one for the language of the page.
+// A browser in Swiss French, fr-CH, gives Switzerland in a French page. But a browser in English does not give the United States there
+function firstPhoneCountry() {
+	if (typeof PHONE_COUNTRY != 'undefined') return PHONE_COUNTRY;
+	const language = document.documentElement.lang || 'en';
+	const region = new Intl.Locale(navigator.languages.find(name => name.startsWith(language + '-')) ?? language).maximize().region;
+	return DIAL_CODES[region] ? region : 'US';
+}
+
+// READ A NUMBER, knowing the country chosen. Gives the country found, the number without its code, and the value to save
+function readPhone(text, chosen) {
+	const isAnnounced = /^\\s*(\\+|00)/.test(text); // + and 00 always come before the code of a country
+	const digits = text.replace(/\\(0\\)|\\D/g, '').replace(/^00/, '');
+	const fits = (country, number) => (number.length >= dialCode(country).min) && (number.length <= dialCode(country).max);
+	const withoutPrefix = (country, number) => {
+		const {prefix} = dialCode(country);
+		const rest = number.slice(prefix.length);
+		return number.startsWith(prefix) && ((prefix == '0') || fits(country, rest)) ? rest : number;
+	};
+	// The number after the code, if the digits begin with the code of this country
+	const afterCode = country => digits.startsWith(dialCode(country).code) ? withoutPrefix(country, digits.slice(dialCode(country).code.length)) : undefined;
+	const found = (country, number) => ({country, number, value: digits && ('+' + dialCode(country).code + number)});
+
+	// Without + nor 00, the country chosen comes first: 612 345 678 is a whole Spanish number, not the beginning of an Australian one
+	const inside = withoutPrefix(chosen, digits);
+	const hasCode = (dialCode(chosen).prefix != '-') && fits(chosen, afterCode(chosen) ?? ''); // 41 79 123 45 67, written in Switzerland
+	if (!isAnnounced && (digits.startsWith('0') || (fits(chosen, inside) && !hasCode))) return found(chosen, inside);
+	// Canada keeps its +1, which is also the code of the United States
+	const country = [chosen, ...Object.keys(DIAL_CODES)].find(name => (afterCode(name) !== undefined) && (isAnnounced || fits(name, afterCode(name))));
+	if (country) return found(country, afterCode(country));
+	return isAnnounced ? {number: digits, value: digits} : found(chosen, digits); // no country has this code: without +, the value is refused
+}
+
+// The length of the numbers of a country changes sometimes: this is only an advice
+function phoneAdvice(input) {
+	const {country, number} = readPhone(input.value, input.dataset.country);
+	if (!country || !number) return '';
+	const {min, max} = dialCode(country);
+	return (number.length < min) || (number.length > max) ? checkMessage('phone_length', (min == max) ? min : \`\${min}-\${max}\`).replace('{count}', number.length) : '';
+}
+
+function addPhoneInput(label, value) {
+	const select = addNode(label, 'select');
+	const input = addNode(label, 'input');
+	Object.assign(input, {type: 'tel', autocomplete: 'tel', value});
+	select.setAttribute('aria-label', checkMessage('country'));
+	input.setAttribute('aria-label', label.firstChild.textContent);
+	// In the list, typing "swi" leads to Switzerland. A flag is written with the two letters of the country, moved in Unicode
+	const language = document.documentElement.lang || 'en';
+	const names = new Intl.DisplayNames([language], {type: 'region'});
+	const flag = country => String.fromCodePoint(...[...country].map(letter => letter.charCodeAt(0) + 127397));
+	const countries = Object.keys(DIAL_CODES).map(country => [names.of(country), country]).sort((a, b) => a[0].localeCompare(b[0], language));
+	for (const [name, country] of countries) select.append(new Option(\`\${name} \${flag(country)} +\${dialCode(country).code}\`, country));
+
+	const show = country => { select.value = input.dataset.country = country; };
+	show(readPhone(value, firstPhoneCountry()).country ?? firstPhoneCountry());
+	// The country the visitor chose comes back when the number no longer names another one
+	let chosen = select.value;
+	input.oninput = () => show(readPhone(input.value, chosen).country ?? chosen);
+	select.onchange = () => {
+		const {country, number} = readPhone(input.value, input.dataset.country);
+		// A number that already has the code of a country takes the new one. 06 12... stays as it is, and is read again
+		if (number && (/^\\s*(\\+|00)/.test(input.value) || (country != chosen))) input.value = \`+\${dialCode(select.value).code}\${number}\`;
+		show(chosen = select.value);
+		if (input.value) input.onchange();
+	};
+	return input;
 }
 
 // A FILE: sent as soon as it is chosen, to lib/upload.php, which gives it a name. The record only holds this name
@@ -501,8 +612,7 @@ function readInput(input, info) {
 	if (input.type == 'checkbox') return input.checked ? 1 : 0;
 	if (input.value === '') return '';
 	if (info.TEST == 'int') return Number(input.value);
-	// 0033 (0)6 12-34-56-78 becomes +33612345678
-	if (info.PHONE) return input.value.replace(/\\(0\\)|[\\s.()\\/-]/g, '').replace(/^00/, '+');
+	if (info.PHONE) return readPhone(input.value, input.dataset.country).value; // 06 12 34 56 78 becomes +33612345678
 	if (info.TEST == 'datetime') return input.value.replace('T', ' ').slice(0, 19).padEnd(19, ':00');
 	return input.value;
 }
@@ -513,7 +623,8 @@ function checkInput(input, info) {
 	if (input.dataset.refusal) refusal = input.dataset.refusal; // a file being sent, or refused
 	else if (input.validity.badInput) refusal = checkMessage(info.TEST); // text in a number, unfinished date
 	else refusal = checkField({...info, REQUIRED: input.required}, readInput(input, info));
-	input.parentNode.querySelector('.refusal').textContent = refusal;
+	const advice = (info.PHONE && !refusal) ? phoneAdvice(input) : ''; // shown, but the form can be sent
+	input.parentNode.querySelector('.refusal').textContent = refusal || advice;
 	input.setAttribute('aria-invalid', Boolean(refusal));
 	return !refusal;
 }
@@ -1505,6 +1616,8 @@ try {
 		"check_format": "This text does not have the expected format.",
 		"check_email": "Write an e-mail address: name@example.org",
 		"check_phone": "Write the number with the code of the country: +14155550123",
+		"check_phone_length": "Check this number: it has {count} digits after the code of the country, instead of {limit}.",
+		"check_country": "Country",
 		"check_url": "Write a whole address: https://www.example.org",
 		"check_domain": "Write a domain name: example.org",
 		"check_digits": "Write only digits.",
@@ -1614,6 +1727,8 @@ try {
 		"check_format": "Ce texte n'a pas le format attendu.",
 		"check_email": "Écrivez une adresse e-mail : nom@example.org",
 		"check_phone": "Écrivez le numéro avec l'indicatif du pays : +33612345678",
+		"check_phone_length": "Vérifiez ce numéro : il a {count} chiffres après l'indicatif du pays, au lieu de {limit}.",
+		"check_country": "Pays",
 		"check_url": "Écrivez une adresse complète : https://www.example.org",
 		"check_domain": "Écrivez un nom de domaine : example.org",
 		"check_digits": "Écrivez seulement des chiffres.",
