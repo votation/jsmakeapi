@@ -5,8 +5,9 @@ let OVERVIEW = []; // filled by page.js
 // OVERVIEW comes from the generator: one line per table, with who can call each method and the code blocks written by hand
 //========================================================================
 const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)', summary:'Summary (GET)'};
-const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin'};
+const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin', all:'everyone, each block answers someone else'};
 const HOOKS = {A:'before the checks', B:'before the SQL', C:'after the SQL'};
+const READERS = {A:'visitor', B:'user', C:'administrator'}; // shown when the mouse is over a block of the summary
 const AUDIENCES = {A:'for visitors', B:'for logged-in accounts', C:'for administrators'}; // in the summary, each block answers someone else
 const hookText = (method, hook) => T(((method == 'summary') ? AUDIENCES : HOOKS)[hook]);
 const STATES = {integrated:'✓ integrated', waiting:'… on hold', error:'✕ syntax error'};
@@ -27,7 +28,8 @@ function overviewCell(line, row, method) {
 	if (row.disabled.includes(method)) return overviewNode(line, 'td', T('disabled'), 'none');
 	const cell = overviewNode(line, 'td', '', access);
 	const star = (row.online && ['search', 'get'].includes(method)) ? '*' : '';
-	const button = overviewNode(cell, 'button', T(ACCESS[access]) + star, 'call');
+	// The summary is for everyone: only its three blocks are shown
+	const button = overviewNode(cell, 'button', (access == 'all') ? '' : T(ACCESS[access]) + star, 'call');
 	button.title = T(METHODS[method]) + ' ' + row.table + ': ' + T('see details');
 	button.onclick = () => overviewDetail(row, method);
 	if (method == 'count') return; // counting has no code block
@@ -35,7 +37,8 @@ function overviewCell(line, row, method) {
 	{
 		const code = row.codes[method]?.[hook];
 		const mark = code ? STATES[code.state][0] : '';
-		overviewNode(button, 'span', hook + mark, 'hook ' + (code ? code.state : ''));
+		const box = overviewNode(button, 'span', hook + mark, 'hook ' + (code ? code.state : ''));
+		if (access == 'all') box.title = T(READERS[hook]);
 	}
 }
 

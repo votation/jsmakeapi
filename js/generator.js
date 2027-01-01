@@ -265,7 +265,7 @@ function overviewRow(t, folder, sisters) {
 			put: (t.writtableByCitizen && (t.rule('party_fields') || hasOwner || (t.table == 'citizens'))) ? 'owner' : 'admin',
 			delete: (t.deletableByCitizen && hasOwner) ? 'owner' : 'admin',
 			count: 'visitor',
-			summary: 'visitor'
+			summary: 'all'
 		},
 		examples: Object.fromEntries(['A', 'B', 'C'].map(hook => [hook, summaryExample(t, hook, sisters)])), // of the summary, shown by codes.js
 		disabled: t.disabled,

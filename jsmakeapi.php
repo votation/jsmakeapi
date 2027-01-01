@@ -1176,7 +1176,7 @@ foreach ($_DATABASES as $_B)
 				'put' => ($writtable_by_citizen && ($parties || $has_owner || ($_T == 'citizens'))) ? 'owner' : 'admin',
 				'delete' => ($deletable_by_citizen && $has_owner) ? 'owner' : 'admin',
 				'count' => 'visitor',
-				'summary' => 'visitor'),
+				'summary' => 'all'),
 			'disabled' => $DISABLED_METHODS[$_B][$_T] ?? array(),
 			'codes' => $CUSTOMCODES[$_B][$_T] ?? (object)array());
 
@@ -1562,6 +1562,7 @@ echo <<<'EOD'
 #overview .none { color:#666666; text-align:center; }
 /* One small square per code block A, B, C */
 #overview .hook { display:inline-block; min-width:14px; margin-left:3px; text-align:center; font-size:10px; border:1px solid currentColor; border-radius:3px; opacity:0.45; }
+#overview .hook:hover { opacity:1; }
 #overview .integrated, #overview .waiting, #overview .error { opacity:1; font-weight:bold; border-color:white; padding:0 2px; }
 #overview .integrated { background-color:#006c10; color:white; }
 #overview .waiting { background-color:#fbb315; color:black; }
@@ -1575,8 +1576,9 @@ echo <<<'EOD'
 // OVERVIEW comes from the generator: one line per table, with who can call each method and the code blocks written by hand
 //========================================================================
 const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)', summary:'Summary (GET)'};
-const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin'};
+const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin', all:'everyone, each block answers someone else'};
 const HOOKS = {A:'before the checks', B:'before the SQL', C:'after the SQL'};
+const READERS = {A:'visitor', B:'user', C:'administrator'}; // shown when the mouse is over a block of the summary
 const AUDIENCES = {A:'for visitors', B:'for logged-in accounts', C:'for administrators'}; // in the summary, each block answers someone else
 const hookText = (method, hook) => T(((method == 'summary') ? AUDIENCES : HOOKS)[hook]);
 const STATES = {integrated:'✓ integrated', waiting:'… on hold', error:'✕ syntax error'};
@@ -1597,7 +1599,8 @@ function overviewCell(line, row, method) {
 	if (row.disabled.includes(method)) return overviewNode(line, 'td', T('disabled'), 'none');
 	const cell = overviewNode(line, 'td', '', access);
 	const star = (row.online && ['search', 'get'].includes(method)) ? '*' : '';
-	const button = overviewNode(cell, 'button', T(ACCESS[access]) + star, 'call');
+	// The summary is for everyone: only its three blocks are shown
+	const button = overviewNode(cell, 'button', (access == 'all') ? '' : T(ACCESS[access]) + star, 'call');
 	button.title = T(METHODS[method]) + ' ' + row.table + ': ' + T('see details');
 	button.onclick = () => overviewDetail(row, method);
 	if (method == 'count') return; // counting has no code block
@@ -1605,7 +1608,8 @@ function overviewCell(line, row, method) {
 	{
 		const code = row.codes[method]?.[hook];
 		const mark = code ? STATES[code.state][0] : '';
-		overviewNode(button, 'span', hook + mark, 'hook ' + (code ? code.state : ''));
+		const box = overviewNode(button, 'span', hook + mark, 'hook ' + (code ? code.state : ''));
+		if (access == 'all') box.title = T(READERS[hook]);
 	}
 }
 
