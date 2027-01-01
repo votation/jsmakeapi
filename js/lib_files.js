@@ -1258,6 +1258,12 @@ function sql_columns(string $table): array {
 	return array_column(mysqli_fetch_all(sql_prepared("SHOW COLUMNS FROM \`".$table."\`"), MYSQLI_ASSOC), 'Type', 'Field');
 }
 
+// Columns marked [SECRET] or [PASSWORD] in their comment
+function sql_secrets(string $table): array {
+	$columns = mysqli_fetch_all(sql_prepared("SHOW FULL COLUMNS FROM \`".$table."\`"), MYSQLI_ASSOC);
+	return array_column(array_filter($columns, fn($column) => preg_match('/^[^\\[\\]]*\\[[A-Z_|]*(SECRET|PASSWORD)/', $column['Comment'])), 'Field');
+}
+
 // Keep only columns that exist and that the client is allowed to fill.
 // The field names come from the browser and are written in the query: without this check, SQL could be slipped in
 function sql_fields(string $table, array $record): array {
@@ -1304,8 +1310,9 @@ function sql_update_prepared(string $table, string $uuid, array $record) {
 	if (!$old) http_reply(400, $table.'_uuid_not_found');
 	$changes = array_filter(sql_fields($table, $record), fn($value, $field) => ($old[$field] === null) || ($value === null) ? $old[$field] !== $value : $old[$field] != $value, ARRAY_FILTER_USE_BOTH);
 	if (!$changes) return 0;
+	$secrets = sql_secrets($table);
 	foreach ($changes as $field => $value)
-		if (($field != 'passwd') && !password_get_info((string)$value)['algo'] && !password_get_info((string)$old[$field])['algo']) // a password must not be copied into the history
+		if (($field != 'passwd') && !in_array($field, $secrets)) // a secret must not be copied into the history
 			sql_prepared("INSERT INTO \`datalogs\` (\`uuid\`, \`table_field\`, \`content_uuid\`, \`difference\`, \`created\`, \`created_by\`) VALUES (UUID(), ?, ?, ?, NOW(), ?)",
 				$table.".".$field, $uuid, json_encode(array('old' => $old[$field], 'new' => $value)), $_CITIZEN['uuid'] ?? null);
 	return sql_prepared("UPDATE \`".$table."\` SET \`".implode("\`=?, \`", array_keys($changes))."\`=?, \`updated\`=NOW(), \`updated_by\`=? WHERE \`uuid\`=?",
