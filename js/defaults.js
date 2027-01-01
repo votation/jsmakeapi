@@ -258,7 +258,7 @@ CREATE TABLE club.citizens (
   uuid char(36) NOT NULL COMMENT 'Universal unique identifier',
   username varchar(50) NOT NULL COMMENT '[PUBLIC] Displayed name',
   email varchar(100) NOT NULL COMMENT '[EMAIL] E-mail address',
-  passwd varchar(64) NOT NULL COMMENT '[SECRET] Password',
+  passwd varchar(64) NOT NULL COMMENT '[SECRET|PASSWORD] Password',
   disabled datetime DEFAULT NULL COMMENT 'Account paused',
   updated datetime DEFAULT NULL COMMENT 'Date of last update',
   updated_by char(36) DEFAULT NULL COMMENT 'Last account that edited the record',

@@ -144,6 +144,7 @@ Rights are set in the SQL comments, between square brackets.
 | `[PAST]`, `[FUTURE]` | a date that must be past, or to come, today included |
 | `[EMAIL]`, `[URL]`, `[DOMAIN]`, `[DIGITS]`, `[COLOR]` | what the text holds: the form shows the right control and explains mistakes. The check itself is the `CHECK` of the field |
 | `[PHONE]` | an international number, saved as `+33612345678`. The form shows the list of countries with their flags, and visitors write the number as they are used to (`06 12 34 56 78`, `+41 79...`, `0033 6...`): the country follows the number, and a wrong length is pointed out without blocking. The first country is the one of the browser's language, or `const PHONE_COUNTRY = 'CH';` in your page |
+| `[PASSWORD]` | a password. The form asks for it twice, or makes a strong one. The API refuses less than 12 characters, saves only a bcrypt fingerprint (`varchar(64)`) and never sends it back. If a required password is missing, the API makes one and gives it once, in `passwords`. To check it in a code block: `password_verify($typed, $record['field'])` |
 | `[MONEY]` | an amount. Its currency is in the field of the same name followed by `_currency`, marked `[CURRENCY]`: `price` and `price_currency` |
 | `[CODE_HTML]`, `[CODE_JSON]`, `[CODE_CSS]`... | code, always shown as text and never run |
 | `[FILE]` | the name of a file received by `lib/upload.php` |

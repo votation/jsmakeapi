@@ -139,6 +139,25 @@ function sql_fields(string $table, array $record): array {
 	return $record;
 }
 
+// CHECK A PASSWORD chosen by someone. $name = the start of the error, outings_code for example
+// Length protects better than capitals and symbols: a short sentence is easy to remember and hard to guess
+const PASSWORD_MIN = 12; // characters. The page checks it too: see lib/common.js
+const PASSWORD_MAX = 72; // bytes: bcrypt ignores the rest
+function check_password(mixed $password, string $name) {
+	if (!is_string($password)) http_reply(400, $name.'_format');
+	if (mb_strlen($password) < PASSWORD_MIN) http_reply(400, $name.'_too_short');
+	if (strlen($password) > PASSWORD_MAX) http_reply(400, $name.'_too_long');
+	if (count(array_unique(mb_str_split($password))) < 5) http_reply(400, $name.'_too_simple'); // aaaaaaaaaaaa
+}
+
+// MAKE A STRONG PASSWORD: 20 characters at random, without l, o, 0 and 1, which look alike. k7mfa-x2r9c-hq4tb-w8ezn
+function new_password(): string {
+	$letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+	$password = '';
+	for ($i = 0; $i < 20; $i++) $password .= $letters[random_int(0, 31)];
+	return implode('-', str_split($password, 5));
+}
+
 // Add a record. Returns its uuid
 function sql_insert_prepared(string $table, array $record): string {
 	global $_CITIZEN;
@@ -157,7 +176,7 @@ function sql_update_prepared(string $table, string $uuid, array $record) {
 	$changes = array_filter(sql_fields($table, $record), fn($value, $field) => ($old[$field] === null) || ($value === null) ? $old[$field] !== $value : $old[$field] != $value, ARRAY_FILTER_USE_BOTH);
 	if (!$changes) return 0;
 	foreach ($changes as $field => $value)
-		if ($field != 'passwd') // a password must not be copied into the history
+		if (($field != 'passwd') && !password_get_info((string)$value)['algo'] && !password_get_info((string)$old[$field])['algo']) // a password must not be copied into the history
 			sql_prepared("INSERT INTO `datalogs` (`uuid`, `table_field`, `content_uuid`, `difference`, `created`, `created_by`) VALUES (UUID(), ?, ?, ?, NOW(), ?)",
 				$table.".".$field, $uuid, json_encode(array('old' => $old[$field], 'new' => $value)), $_CITIZEN['uuid'] ?? null);
 	return sql_prepared("UPDATE `".$table."` SET `".implode("`=?, `", array_keys($changes))."`=?, `updated`=NOW(), `updated_by`=? WHERE `uuid`=?",

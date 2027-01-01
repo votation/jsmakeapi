@@ -284,7 +284,7 @@ function showForm(node, table, title, fields, record = {}) {
 const controls = input => [...input.closest('label').querySelectorAll('input, select, textarea, button:not(.voice)')];
 
 // info comes from generated.js: ENUM = possible choices, LENGTH = maximum length, REQUIRED = required, TEST = type,
-// and the words written between brackets in the SQL: MULTILNG, FILE, COLOR, CURRENCY, PHONE, CODE_HTML...
+// and the words written between brackets in the SQL: MULTILNG, FILE, COLOR, CURRENCY, PHONE, PASSWORD, CODE_HTML...
 function addInput(form, field, info, value, editing) {
 	const label = addNode(form, 'label', translate(info.TRANSLATION));
 	if (typeof VOICE != 'undefined') addVoice(label, info.TRANSLATION);
@@ -294,6 +294,7 @@ function addInput(form, field, info, value, editing) {
 		: info.MULTILNG ? () => addLanguagesInput(label, value ?? '')
 		: (info.FILE && (typeof FILES != 'undefined')) ? () => addFileInput(label, info, value ?? '')
 		: info.COLOR ? () => addColorInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '')
+		: info.PASSWORD ? () => addPasswordInput(label, info, editing)
 		: info.PHONE ? () => addPhoneInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '')
 		: info.CURRENCY ? () => addCurrencyInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '') : undefined;
 	const input = special ? special() : addNode(label, info.ENUM ? 'select' : ((info.LENGTH > 255) && !info.URL && !info.EMAIL ? 'textarea' : 'input'));
@@ -364,6 +365,38 @@ function addLanguagesInput(label, value) {
 function languageName(code, inLanguage = document.documentElement.lang || 'en') {
 	try { return new Intl.DisplayNames([inLanguage], {type: 'language'}).of(code); }
 	catch { return code; }
+}
+
+// A PASSWORD, typed twice because it cannot be read while typing. Or made at random by the page, and then shown, to be copied.
+// The API only keeps its fingerprint and never sends it back: when editing, an empty box means "unchanged"
+const PASSWORD_MIN = 12, PASSWORD_MAX = 72; // characters, and bytes: the same as in lib/init_api.php
+function addPasswordInput(label, info, editing) {
+	const input = addNode(label, 'input');
+	const again = addNode(label, 'input');
+	const make = addNode(label, 'button', checkMessage('password_make'));
+	make.type = 'button';
+	for (const box of [input, again]) Object.assign(box, {type: 'password', autocomplete: 'new-password'});
+	input.setAttribute('aria-label', label.firstChild.textContent);
+	input.placeholder = editing ? checkMessage('password_unchanged') : (info.NULLABLE == 'NO') ? checkMessage('password_empty') : '';
+	again.placeholder = checkMessage('password_again');
+	again.setAttribute('aria-label', checkMessage('password_again'));
+	// The reason of a refusal, read by checkInput()
+	const compare = () => {
+		input.dataset.refusal = (input.value == again.value) ? '' : checkField(info, input.value) || checkMessage(again.value ? 'password_different' : 'password_again');
+	};
+	input.oninput = again.oninput = compare;
+	again.onchange = () => input.onchange();
+	make.onclick = () => {
+		// 20 characters at random, without l, o, 0 and 1, which look alike
+		const letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+		const password = [...crypto.getRandomValues(new Uint8Array(20))].map(number => letters[number % 32]).join('');
+		input.type = again.type = 'text';
+		input.value = again.value = password.match(/.{5}/g).join('-');
+		compare();
+		input.onchange();
+		input.select();
+	};
+	return input;
 }
 
 // A COLOR: written by hand, or chosen in the palette of the browser
@@ -667,6 +700,12 @@ function isRealDate(day) { // refuses February 31
 function checkField(info, value) {
 	if ((value === '') || (value === null) || (value === undefined)) return info.REQUIRED ? checkMessage('required') : '';
 	if (info.ENUM && !info.ENUM.split('|').includes(value)) return checkMessage('choice');
+	if (info.PASSWORD)
+	{
+		if ([...value].length < PASSWORD_MIN) return checkMessage('password_short', PASSWORD_MIN);
+		if (new TextEncoder().encode(value).length > PASSWORD_MAX) return checkMessage('password_long');
+		if (new Set(value).size < 5) return checkMessage('password_simple'); // aaaaaaaaaaaa
+	}
 	// MySQL counts characters in a varchar, and bytes in a text
 	const length = info.BYTES ? new TextEncoder().encode(value).length : [...String(value)].length;
 	if (length > info.LENGTH) return checkMessage(info.BYTES ? 'bytes' : 'length', info.LENGTH);
@@ -1229,6 +1268,25 @@ function sql_fields(string $table, array $record): array {
 	return $record;
 }
 
+// CHECK A PASSWORD chosen by someone. $name = the start of the error, outings_code for example
+// Length protects better than capitals and symbols: a short sentence is easy to remember and hard to guess
+const PASSWORD_MIN = 12; // characters. The page checks it too: see lib/common.js
+const PASSWORD_MAX = 72; // bytes: bcrypt ignores the rest
+function check_password(mixed $password, string $name) {
+	if (!is_string($password)) http_reply(400, $name.'_format');
+	if (mb_strlen($password) < PASSWORD_MIN) http_reply(400, $name.'_too_short');
+	if (strlen($password) > PASSWORD_MAX) http_reply(400, $name.'_too_long');
+	if (count(array_unique(mb_str_split($password))) < 5) http_reply(400, $name.'_too_simple'); // aaaaaaaaaaaa
+}
+
+// MAKE A STRONG PASSWORD: 20 characters at random, without l, o, 0 and 1, which look alike. k7mfa-x2r9c-hq4tb-w8ezn
+function new_password(): string {
+	$letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+	$password = '';
+	for ($i = 0; $i < 20; $i++) $password .= $letters[random_int(0, 31)];
+	return implode('-', str_split($password, 5));
+}
+
 // Add a record. Returns its uuid
 function sql_insert_prepared(string $table, array $record): string {
 	global $_CITIZEN;
@@ -1247,7 +1305,7 @@ function sql_update_prepared(string $table, string $uuid, array $record) {
 	$changes = array_filter(sql_fields($table, $record), fn($value, $field) => ($old[$field] === null) || ($value === null) ? $old[$field] !== $value : $old[$field] != $value, ARRAY_FILTER_USE_BOTH);
 	if (!$changes) return 0;
 	foreach ($changes as $field => $value)
-		if ($field != 'passwd') // a password must not be copied into the history
+		if (($field != 'passwd') && !password_get_info((string)$value)['algo'] && !password_get_info((string)$old[$field])['algo']) // a password must not be copied into the history
 			sql_prepared("INSERT INTO \`datalogs\` (\`uuid\`, \`table_field\`, \`content_uuid\`, \`difference\`, \`created\`, \`created_by\`) VALUES (UUID(), ?, ?, ?, NOW(), ?)",
 				$table.".".$field, $uuid, json_encode(array('old' => $old[$field], 'new' => $value)), $_CITIZEN['uuid'] ?? null);
 	return sql_prepared("UPDATE \`".$table."\` SET \`".implode("\`=?, \`", array_keys($changes))."\`=?, \`updated\`=NOW(), \`updated_by\`=? WHERE \`uuid\`=?",
@@ -1632,6 +1690,14 @@ try {
 		"check_phone": "Write the number with the code of the country: +14155550123",
 		"check_phone_length": "Check this number: it has {count} digits after the code of the country, instead of {limit}.",
 		"check_country": "Country",
+		"check_password_again": "Write the password a second time",
+		"check_password_different": "The two passwords are not the same.",
+		"check_password_short": "Write at least {limit} characters. A short sentence is easy to remember.",
+		"check_password_long": "This password is too long.",
+		"check_password_simple": "This password is too easy to guess: use more different letters.",
+		"check_password_make": "Make a strong password",
+		"check_password_empty": "Empty: a strong one is made for you",
+		"check_password_unchanged": "Empty: the password does not change",
 		"check_url": "Write a whole address: https://www.example.org",
 		"check_domain": "Write a domain name: example.org",
 		"check_digits": "Write only digits.",
@@ -1708,6 +1774,8 @@ try {
 		"{table}_{field}_required": "“{field}”: this field is required.",
 		"{table}_{field}_value_too_long": "“{field}”: this text is too long.",
 		"{table}_{field}_too_long": "“{field}”: this text is too long.",
+		"{table}_{field}_too_short": "“{field}”: this password is too short.",
+		"{table}_{field}_too_simple": "“{field}”: this password is too easy to guess.",
 		"{table}_{field}_format": "“{field}”: this text does not have the expected format.",
 		"{table}_{field}_enumnotaccepted": "“{field}”: this choice is not in the list.",
 		"{table}_{field}_enum_value_not_accepted": "“{field}”: this choice is not in the list.",
@@ -1743,6 +1811,14 @@ try {
 		"check_phone": "Écrivez le numéro avec l'indicatif du pays : +33612345678",
 		"check_phone_length": "Vérifiez ce numéro : il a {count} chiffres après l'indicatif du pays, au lieu de {limit}.",
 		"check_country": "Pays",
+		"check_password_again": "Écrivez le mot de passe une deuxième fois",
+		"check_password_different": "Les deux mots de passe sont différents.",
+		"check_password_short": "Écrivez au moins {limit} caractères. Une petite phrase est facile à retenir.",
+		"check_password_long": "Ce mot de passe est trop long.",
+		"check_password_simple": "Ce mot de passe est trop facile à deviner : variez les lettres.",
+		"check_password_make": "Créer un mot de passe solide",
+		"check_password_empty": "Vide : un mot de passe solide est créé",
+		"check_password_unchanged": "Vide : le mot de passe ne change pas",
 		"check_url": "Écrivez une adresse complète : https://www.example.org",
 		"check_domain": "Écrivez un nom de domaine : example.org",
 		"check_digits": "Écrivez seulement des chiffres.",
@@ -1819,6 +1895,8 @@ try {
 		"{table}_{field}_required": "« {field} » : ce champ est obligatoire.",
 		"{table}_{field}_value_too_long": "« {field} » : ce texte est trop long.",
 		"{table}_{field}_too_long": "« {field} » : ce texte est trop long.",
+		"{table}_{field}_too_short": "« {field} » : ce mot de passe est trop court.",
+		"{table}_{field}_too_simple": "« {field} » : ce mot de passe est trop facile à deviner.",
 		"{table}_{field}_format": "« {field} » : ce texte n'a pas le format attendu.",
 		"{table}_{field}_enumnotaccepted": "« {field} » : ce choix n'est pas dans la liste.",
 		"{table}_{field}_enum_value_not_accepted": "« {field} » : ce choix n'est pas dans la liste.",

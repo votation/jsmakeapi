@@ -129,6 +129,8 @@ DICTIONARIES.fr = {
 	'Photo': 'Photo',
 	'PDF document': 'Document PDF',
 	'Other file': 'Autre fichier',
+	'Password': 'Mot de passe',
+	'Typed twice in the form, or made at random. The database only keeps its fingerprint (bcrypt), which nobody can read back. If the field is required and the password is missing, the API makes a strong one and shows it once.': 'Saisi deux fois dans le formulaire, ou créé au hasard. La base ne garde que son empreinte (bcrypt), que personne ne peut relire. Si le champ est obligatoire et que le mot de passe manque, l\'API en crée un solide et le montre une seule fois.',
 	'Color': 'Couleur',
 	'Link to a record': 'Lien vers un enregistrement',
 	'Language': 'Langage',

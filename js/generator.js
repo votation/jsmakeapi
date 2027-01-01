@@ -105,6 +105,14 @@ function describeTable(base, table, externals) {
 				(schema[`${word}S`] ??= []).push(name);
 			}
 
+		// A password is always secret. Its length is that of the text typed, not that of the fingerprint kept in the database
+		if (info.PASSWORD)
+		{
+			delete info.LENGTH;
+			if (!info.SECRET) (schema.SECRETS ??= []).push(name);
+			info.SECRET = 1;
+		}
+
 		// The limits of a number, and the regular expression of a text
 		for (const check of table.checks)
 		{
@@ -114,8 +122,8 @@ function describeTable(base, table, externals) {
 			if (pattern && exactCase) info.EXACT_CASE = 1;
 		}
 
-		// The fields required to add a record
-		if (!column.default && (column.default !== '0') && !column.nullable)
+		// The fields required to add a record. Not a password: the API makes a strong one if it is missing
+		if (!info.PASSWORD && !column.default && (column.default !== '0') && !column.nullable)
 		{
 			info.REQUIRED = 1;
 			(schema.REQUIREDS ??= []).push(name);

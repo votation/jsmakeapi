@@ -20,7 +20,20 @@ function phpPattern(info) {
 }
 
 function needsBraces(info) {
-	return [info.ENUM, info.LENGTH, info.PATTERN, info.CONSTRAINT, info.PAST, info.FUTURE, info.TEST, info.REFERENCE].filter(Boolean).length > 1;
+	return [info.ENUM, info.LENGTH, info.PATTERN, info.CONSTRAINT, info.PAST, info.FUTURE, info.TEST, info.REFERENCE, info.PASSWORD].filter(Boolean).length > 1;
+}
+
+// Passwords: only their fingerprint is saved. When adding, the API makes a strong password if a required one is missing
+function phpHashPasswords({one, schema}, adding) {
+	let php = '';
+	for (const [field, info] of Object.entries(schema.FIELDS))
+	{
+		if ((field != 'passwd') && !info.PASSWORD) continue;
+		const value = `$${one}['${field}']`;
+		if (adding && info.PASSWORD && (info.NULLABLE == 'NO')) php += `\tif (!isset(${value})) ${value} = $passwords['${field}'] = new_password();\n`;
+		php += `\tif (isset(${value})) ${value} = password_hash(${value}, PASSWORD_BCRYPT);\n`;
+	}
+	return php;
 }
 
 // A NOT NULL field can be missing (it keeps its value, or takes the default one), but null is refused
@@ -147,6 +160,9 @@ function phpPost(t) {
 		if (info.ENUM)
 			php += `\t\tif (!in_array($${one}['${field}'], ${phpEnum(info)}))\n\t\t\thttp_reply(400, '${table}_${field}_enumnotaccepted');\n`;
 
+		// Check a password: long enough, and not a single letter repeated
+		if (info.PASSWORD) php += `\t\tcheck_password($${one}['${field}'], '${table}_${field}');\n`;
+
 		// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 		if (info.LENGTH)
 			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${table}_${field}_too_long');\n`;
@@ -176,7 +192,8 @@ function phpPost(t) {
 	php += customCode(t, 'post', 'B');
 
 	// Insert the data with sql_insert_prepared, which prepares the query from the payload
-	if (schema.FIELDS.passwd) php += `\tif (isset($${one}['passwd'])) $${one}['passwd'] = password_hash($${one}['passwd'], PASSWORD_BCRYPT);\n`;
+	const hash = phpHashPasswords(t, true);
+	php += hash;
 	if (rule('publishing_status'))
 	{
 		php += `\tif (in_array($${one}['status'], ${phpArray(rule('publishing_status'))}, true))\n`;
@@ -187,6 +204,7 @@ function phpPost(t) {
 	// The author becomes the first writer of the record
 	if (members) php += `\tsql_insert_prepared('${members.table}', array('${members.record}' => $uuid, 'citizen_uuid' => $_CITIZEN['uuid'], '${members.role}' => '${members.writers[0]}'), $_CITIZEN['uuid']);\n`;
 	php += `\t$_JSON['${one}'] = $uuid;\n`;
+	if (hash.includes('new_password()')) php += '\tif (isset($passwords)) $_JSON[\'passwords\'] = $passwords; // shown this once: only their fingerprint is kept\n';
 
 	php += customCode(t, 'post', 'C');
 
@@ -299,6 +317,9 @@ function phpPut(t) {
 		if (info.ENUM)
 			php += `\t\tif (!in_array($${one}['${field}'], ${phpEnum(info)}))\n\t\t\thttp_reply(400, '${table}_${field}_enum_value_not_accepted');\n`;
 
+		// Check a password: long enough, and not a single letter repeated
+		if (info.PASSWORD) php += `\t\tcheck_password($${one}['${field}'], '${table}_${field}');\n`;
+
 		// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 		if (info.LENGTH)
 			php += `\t\tif (${info.SQLTYPE.includes('char(') ? 'mb_strlen' : 'strlen'}($${one}['${field}']) > ${info.LENGTH}) http_reply(400, '${table}_${field}_value_too_long');\n`;
@@ -328,7 +349,7 @@ function phpPut(t) {
 	php += customCode(t, 'put', 'B');
 
 	// Edit the content with sql_update_prepared, which prepares the query from the payload
-	if (schema.FIELDS.passwd) php += `\tif (isset($${one}['passwd'])) $${one}['passwd'] = password_hash($${one}['passwd'], PASSWORD_BCRYPT);\n`;
+	php += phpHashPasswords(t, false);
 	// First publication: only if the record has no date yet
 	if (rule('publishing_status'))
 	{

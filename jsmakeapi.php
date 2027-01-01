@@ -252,6 +252,19 @@ function textscripts(string $path = ''): string {
 	return implode("\n	", array_map(fn($language) => '<script src="'.$path.'lib/lang/'.$language.'.js"></script>', $TEXT_LANGUAGES));
 }
 
+// Passwords: only their fingerprint is saved. When adding, the API makes a strong password if a required one is missing
+function hashpasswords(string $_table, array $fields, bool $adding): string {
+	$lines = "";
+	foreach ($fields as $field => $info)
+	{
+		if (($field != 'passwd') && !isset($info['PASSWORD'])) continue;
+		$value = "\$".$_table."['".$field."']";
+		if ($adding && isset($info['PASSWORD']) && ($info['NULLABLE'] == 'NO')) $lines .= "	if (!isset(".$value.")) ".$value." = \$passwords['".$field."'] = new_password();\n";
+		$lines .= "	if (isset(".$value.")) ".$value." = password_hash(".$value.", PASSWORD_BCRYPT);\n";
+	}
+	return $lines;
+}
+
 // A NOT NULL field can be missing (it keeps its value, or takes the default one), but null is refused
 function refusenull(string $_table, string $_T, array $fields): string {
 	$filled = array_keys(array_filter($fields, fn($info) => $info['NULLABLE'] == 'NO'));
@@ -329,6 +342,7 @@ function phpEnum($_field_info) {
 // The values are fixed, so that two runs give the same file.
 function openApiExample($field, $_field_info) {
 	if (isset($_field_info['ENUM'])) return enumValues($_field_info)[0];
+	if (isset($_field_info['PASSWORD'])) return 'a long sentence is easy to remember';
 	if (isset($_field_info['MULTILNG'])) return array("en" => "Hello!", "fr" => "Bonjour !", "es" => "¡Buenos días!");
 	switch ($_field_info['TEST'])
 	{
@@ -363,6 +377,7 @@ function openApiProperties($tablefields) { // Write the documentation of the fie
 		$example = openApiExample($field, $_field_info);
 
 		$property["type"] = openApiType($_field_info);
+		if (isset($_field_info['PASSWORD'])) $property += array("format" => "password", "writeOnly" => true);
 		if (isset($_field_info['MULTILNG'])) $property["additionalProperties"] = array("type" => "string");
 		if ($_field_info['NULLABLE'] == 'YES') $property["nullable"] = true;
 		if (isset($_field_info['ENUM'])) $property["enum"] = array_merge(enumValues($_field_info), isset($property["nullable"]) ? array(null) : array());
@@ -512,13 +527,21 @@ foreach ($_DATABASES as $_B)
 						$SQL[$_B][$_T][$MARKER.'S'][] = $column['Field'];
 					}
 
+				// A password is always secret. Its length is that of the text typed, not that of the fingerprint kept in the database
+				if (isset($SQL[$_B][$_T]['FIELDS'][$column['Field']]['PASSWORD']))
+				{
+					unset($SQL[$_B][$_T]['FIELDS'][$column['Field']]['LENGTH']);
+					if (!isset($SQL[$_B][$_T]['FIELDS'][$column['Field']]['SECRET'])) $SQL[$_B][$_T]['SECRETS'][] = $column['Field'];
+					$SQL[$_B][$_T]['FIELDS'][$column['Field']]['SECRET'] = 1;
+				}
+
 				// Remember the constraints
 				if (isset($INFO_SCHEMA[$_B][$_T]['CONSTRAINTS']))
 					foreach ($INFO_SCHEMA[$_B][$_T]['CONSTRAINTS'] as $constraint)
 						foreach (readcheck($column['Field'], $constraint) as $rule => $value) $SQL[$_B][$_T]['FIELDS'][$column['Field']][$rule] = $value;
 
-				// The fields required by POST
-				if (($column['Default'] == '') && ($column['Null'] == 'NO'))
+				// The fields required by POST. Not a password: the API makes a strong one if it is missing
+				if (!isset($SQL[$_B][$_T]['FIELDS'][$column['Field']]['PASSWORD']) && ($column['Default'] == '') && ($column['Null'] == 'NO'))
 				{
 					$SQL[$_B][$_T]['FIELDS'][$column['Field']]['REQUIRED'] = 1;
 					$SQL[$_B][$_T]['REQUIREDS'][] = $column['Field'];
@@ -669,11 +692,14 @@ foreach ($_DATABASES as $_B)
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 		{
 			$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."']))\n";
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']), isset($_field_info['PASSWORD']))) $PHPBACKEND .= "	{\n";
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
 				$PHPBACKEND .= "		if (!in_array(\$".$_table."['".$field."'], ".phpEnum($_field_info)."))\n			http_reply(400, '".$_T."_".$field."_enumnotaccepted"."');\n";
+
+			// Check a password: long enough, and not a single letter repeated
+			if (isset($_field_info['PASSWORD'])) $PHPBACKEND .= "		check_password(\$".$_table."['".$field."'], '".$_T."_".$field."');\n";
 
 			// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 			if (isset($_field_info['LENGTH']))
@@ -697,14 +723,15 @@ foreach ($_DATABASES as $_B)
 			// Check the reference to the other table
 			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '"."invalid_reference_".$_T."_".$field."');\n";
 
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']), isset($_field_info['PASSWORD']))) $PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= "\n";
 		
 		$PHPBACKEND .= customcode($_B, $_T, 'post', 'B');
 		
 		// Insert the data with sql_insert_prepared, which prepares the query from the payload
-		if (isset($SQL[$_B][$_T]['FIELDS']['passwd'])) $PHPBACKEND .= "	if (isset(\$".$_table."['passwd'])) \$".$_table."['passwd'] = password_hash(\$".$_table."['passwd'], PASSWORD_BCRYPT);\n";
+		$hash = hashpasswords($_table, $SQL[$_B][$_T]['FIELDS'], true);
+		$PHPBACKEND .= $hash;
 		if (isset($PUBLISHING_STATUS[$_B][$_T]))
 		{
 			$PHPBACKEND .= "	if (in_array(\$".$_table."['status'], array('".implode("', '", $PUBLISHING_STATUS[$_B][$_T])."'), true))\n";
@@ -715,6 +742,7 @@ foreach ($_DATABASES as $_B)
 		// The author becomes the first writer of the record
 		if ($members) $PHPBACKEND .= "	sql_insert_prepared('".$members['table']."', array('".$members['record']."' => \$uuid, 'citizen_uuid' => \$_CITIZEN['uuid'], '".$members['role']."' => '".$members['writers'][0]."'), \$_CITIZEN['uuid']);\n";
 		$PHPBACKEND .= "	\$_JSON['".$_table."'] = \$uuid;\n";
+		if (str_contains($hash, 'new_password()')) $PHPBACKEND .= "	if (isset(\$passwords)) \$_JSON['passwords'] = \$passwords; // shown this once: only their fingerprint is kept\n";
 		
 		$PHPBACKEND .= customcode($_B, $_T, 'post', 'C');
 		
@@ -818,11 +846,14 @@ foreach ($_DATABASES as $_B)
 		foreach ($SQL[$_B][$_T]['FIELDS'] as $field => $_field_info)
 		{
 			$PHPBACKEND .= "	if (isset(\$".$_table."['".$field."']))\n";
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	{\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']), isset($_field_info['PASSWORD']))) $PHPBACKEND .= "	{\n";
 
 			// Check the ENUMs
 			if (isset($_field_info['ENUM']))
 				$PHPBACKEND .= "		if (!in_array(\$".$_table."['".$field."'], ".phpEnum($_field_info)."))\n			http_reply(400, '".$_T."_".$field."_enum_value_not_accepted"."');\n";
+
+			// Check a password: long enough, and not a single letter repeated
+			if (isset($_field_info['PASSWORD'])) $PHPBACKEND .= "		check_password(\$".$_table."['".$field."'], '".$_T."_".$field."');\n";
 
 			// Check the length limits of texts: MySQL counts characters for char and varchar, bytes for text
 			if (isset($_field_info['LENGTH']))
@@ -846,14 +877,14 @@ foreach ($_DATABASES as $_B)
 			// Check the reference to the other table (uuids do not change, unless EVOLUTIVE: see above)
 			if (isset($_field_info['REFERENCE'])) $PHPBACKEND .= "		if (!is_reference('".str_replace($_B.".", "", $_field_info['REFERENCE'])."', \$".$_table."['".$field."'])) http_reply(400, '"."invalid_reference_".$_T."_".$field."');\n";
 
-			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']))) $PHPBACKEND .= "	}\n";
+			if (multif(isset($_field_info['ENUM']), isset($_field_info['LENGTH']), isset($_field_info['PATTERN']), isset($_field_info['CONSTRAINT']), isset($_field_info['PAST']), isset($_field_info['FUTURE']), isset($_field_info['TEST']), isset($_field_info['REFERENCE']), isset($_field_info['PASSWORD']))) $PHPBACKEND .= "	}\n";
 		}
 		$PHPBACKEND .= "\n";
 
 		$PHPBACKEND .= customcode($_B, $_T, 'put', 'B');
 
 		// Edit the content with sql_update_prepared, which prepares the query from the payload
-		if (isset($SQL[$_B][$_T]['FIELDS']['passwd'])) $PHPBACKEND .= "	if (isset(\$".$_table."['passwd'])) \$".$_table."['passwd'] = password_hash(\$".$_table."['passwd'], PASSWORD_BCRYPT);\n";
+		$PHPBACKEND .= hashpasswords($_table, $SQL[$_B][$_T]['FIELDS'], false);
 		// First publication: only if the record has no date yet
 		if (isset($PUBLISHING_STATUS[$_B][$_T]))
 		{

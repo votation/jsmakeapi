@@ -41,13 +41,14 @@ const FIELD_KINDS = {
 		file: {title: 'Other file', type: 'varchar(40)', pattern: filePattern(['pdf', 'txt', 'csv', 'zip', 'docx', 'xlsx', 'odt', 'ods']), word: 'FILE'}
 	},
 	Other: {
+		password: {title: 'Password', type: 'varchar(64)', word: 'PASSWORD'},
 		color: {title: 'Color', type: 'char(7)', pattern: '^#[0-9a-f]{6}$', word: 'COLOR'},
 		record: {title: 'Link to a record', type: 'char(36)'}
 	}
 };
 const ALL_KINDS = Object.assign({}, ...Object.values(FIELD_KINDS));
 // The words that belong to a kind. PAST and FUTURE limit a date
-const isKindWord = word => ['MULTILNG', 'DIGITS', 'EMAIL', 'PHONE', 'URL', 'DOMAIN', 'MONEY', 'CURRENCY', 'FILE', 'COLOR', 'PAST', 'FUTURE'].includes(word) || word.startsWith('CODE_');
+const isKindWord = word => ['MULTILNG', 'DIGITS', 'EMAIL', 'PHONE', 'URL', 'DOMAIN', 'MONEY', 'CURRENCY', 'FILE', 'COLOR', 'PASSWORD', 'PAST', 'FUTURE'].includes(word) || word.startsWith('CODE_');
 const typeFamily = type => type.replace(/\(.*/, '');
 
 // WHICH KIND IS THIS FIELD? '' when it matches none: the MySQL type then says everything
@@ -75,6 +76,7 @@ function setKind(table, column, kind) {
 	setPattern(table, column.name, pattern, exactCase);
 	if (kind == 'multilingual') setJson(table, column.name, true);
 	if (kind == 'money') addCurrency(table, column);
+	if ((kind == 'password') && !readComment(column.comment).words.includes('SECRET')) addWord(column, 'SECRET');
 }
 
 // What the previous kind had set: constraints, links, words
@@ -123,7 +125,7 @@ function drawKind(box, table, column) {
 		const options = node(select, 'optgroup', '', {label: T(group)});
 		for (const [name, {title}] of Object.entries(kinds)) options.append(new Option(T(title), name, false, name == kind));
 	}
-	const details = {code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, file: drawFile, date: drawDates, datetime: drawDates}[kind];
+	const details = {code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, file: drawFile, date: drawDates, datetime: drawDates, password: drawPassword}[kind];
 	if (details) details(box, table, column);
 }
 
@@ -135,6 +137,10 @@ function drawCode(box, table, column) {
 		setJson(table, column.name, word == 'CODE_JSON');
 	});
 	node(box, 'p', T('Shown as text, never run by the page.'), {className: 'note'});
+}
+
+function drawPassword(box) {
+	node(box, 'p', T('Typed twice in the form, or made at random. The database only keeps its fingerprint (bcrypt), which nobody can read back. If the field is required and the password is missing, the API makes a strong one and shows it once.'), {className: 'note'});
 }
 
 function drawFile(box, table, column) {

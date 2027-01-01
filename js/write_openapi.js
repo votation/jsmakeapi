@@ -22,6 +22,7 @@ const OPENAPI_EXAMPLES = {
 // The values are fixed, so that two runs give the same file.
 function openApiExample(field, info) {
 	if (info.ENUM) return enumValues(info)[0];
+	if (info.PASSWORD) return 'a long sentence is easy to remember';
 	if (info.MULTILNG) return {en: 'Hello!', fr: 'Bonjour !', es: '¡Buenos días!'};
 	const byType = {boolean: false, uuid: '12345678-1234-4123-8123-123456789abc', date: '2000-01-31', datetime: '2000-01-31 12:00:00', int: 1, decimal: '1.0', json: '{}'};
 	if (info.TEST in byType) return byType[info.TEST];
@@ -35,6 +36,7 @@ function openApiProperties(fields) {
 	for (const [field, info] of Object.entries(fields))
 	{
 		const property = {type: openApiType(info)};
+		if (info.PASSWORD) Object.assign(property, {format: 'password', writeOnly: true});
 		if (info.MULTILNG) property.additionalProperties = {type: 'string'};
 		if (info.NULLABLE == 'YES') property.nullable = true;
 		if (info.ENUM) property.enum = [...enumValues(info), ...(property.nullable ? [null] : [])];

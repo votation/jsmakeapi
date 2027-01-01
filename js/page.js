@@ -64,7 +64,7 @@ function readStructure(site, edited = false) {
 	project.bases = bases;
 	project.edited = edited;
 	designerOpen(positions);
-	byId('site').value = site ?? defaultSite([...bases.keys()]);
+	byId('site').value = site?.trim() ? site : defaultSite([...bases.keys()]);
 	byId('first_run').checked = !project.siteFound; // a folder that has settings is probably a site already installed
 	forgetResult();
 	saveProject();
@@ -109,6 +109,7 @@ function defaultSite(bases) {
 
 // When the editor adds a database, add it to the suggested settings. The rest of the text is left alone
 function updateSiteBases() {
+	if (!byId('site').value.trim()) byId('site').value = defaultSite([...project.bases.keys()]); // nothing was open yet, or everything was erased
 	byId('site').value = byId('site').value.replace(/"databases": \[.*?\]/, () => `"databases": ${JSON.stringify([...project.bases.keys()])}`);
 }
 
@@ -173,6 +174,7 @@ function generateProject() {
 	byId('messages').replaceChildren();
 	byId('files').replaceChildren();
 	byId('generate_zip').disabled = true;
+	if (!byId('site').value.trim()) updateSiteBases();
 	let result;
 	try
 	{
