@@ -289,16 +289,31 @@ function readablename(string $name): string {
 	return ucfirst(str_replace('_', ' ', preg_replace('/_uuid$/', '', $name)));
 }
 
+// THE NAMES OF THE VALUES OF A NUMBER, in its comment: "Rights: 0=None, 1=Read 2=Add" gives the text "Rights" and the names (0, None), (1, Read), (2, Add)
+// At least two names, otherwise "=" is an ordinary text
+function splitvalues(array $info): array {
+	$text = $info['COMMENT'] ?? '';
+	$start = strpos($text, '[');
+	$end = strpos($text, ']');
+	if (($start !== false) && ($end > $start)) $text = substr($text, $end + 2);
+	if ((($info['TEST'] ?? '') != 'int') || (preg_match_all('/(?<![^ ,;:(])(-?\d+) *= */', $text, $found, PREG_OFFSET_CAPTURE) < 2)) return array($text, array());
+	$names = array();
+	foreach ($found[0] as $i => list($match, $position))
+	{
+		$from = $position + strlen($match);
+		$names[] = array($found[1][$i][0], rtrim(substr($text, $from, ($found[0][$i + 1][1] ?? strlen($text)) - $from), ' ,;.)'));
+	}
+	return array(rtrim(substr($text, 0, $found[0][0][1]), ' ,;:('), $names);
+}
+
 // The texts to give for a table: (identifier, text in English, text in the language of the SQL)
 function tabletexts(string $_T, string $_table, array $fields): array {
 	$texts = array(array($_T, readablename($_T), readablename($_T)), array($_table, readablename(preg_replace('/ie$/', 'y', $_table)), readablename($_table)));
 	foreach ($fields as $field => $info)
 	{
-		$comment = $info['COMMENT'] ?? '';
-		$start = strpos($comment, '[');
-		$end = strpos($comment, ']');
-		if (($start !== false) && ($end > $start)) $comment = substr($comment, $end + 2);
+		list($comment, $names) = splitvalues($info);
 		$texts[] = array($info['TRANSLATION'], readablename($field), $comment ?: readablename($field));
+		foreach ($names as list($value, $name)) $texts[] = array($info['TRANSLATION'].".".$value, $name, $name);
 		if (isset($info['ENUM'])) foreach (enumValues($info) as $choice) $texts[] = array($info['TRANSLATION'].".".$choice, $choice, $choice);
 	}
 	return $texts;
@@ -371,6 +386,8 @@ function filterFieldInfo($_B, $_T, $field, $_field_info) { // Lighten the inform
 		$_field_info['REFERENCE'] = $SugExtRef[$_B][$_T][$field];
 
 	if (isset($_field_info['ENUM'])) $_field_info['ENUM'] = implode("|", enumValues($_field_info));
+	list(, $names) = splitvalues($_field_info);
+	if ($names) $_field_info['VALUES'] = implode('|', array_column($names, 0)); // the values that have a name: see lib/lang/
 	if (str_ends_with($_field_info['SQLTYPE'], 'text')) $_field_info['BYTES'] = 1; // LENGTH is in bytes, not in characters
 	if (preg_match('/^decimal\(\d+,(\d+)\)/', $_field_info['SQLTYPE'], $found)) $_field_info['DECIMALS'] = (int)$found[1];
 	// The smallest and the largest number. Nothing is written for int, the usual type. JavaScript is exact up to 9007199254740991 only: bigint stops there

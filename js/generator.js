@@ -28,6 +28,16 @@ function splitComment(comment) {
 	return {words: comment.slice(start + 1, end), text: comment.slice(end + 2)};
 }
 
+// THE NAMES OF THE VALUES OF A NUMBER, in its comment: "Rights: 0=None, 1=Read 2=Add" gives the text "Rights" and the names {0: None, 1: Read, 2: Add}
+// At least two names, otherwise "=" is an ordinary text
+function splitValues(info) {
+	const {text} = splitComment(info.COMMENT);
+	const found = (info.TEST == 'int') ? [...text.matchAll(/(?<![^ ,;:(])(-?\d+) *= */g)] : [];
+	if (found.length < 2) return {text, names: []};
+	const names = found.map((match, i) => [match[1], text.slice(match.index + match[0].length, found[i + 1]?.index).replace(/[ ,;.)]+$/, '')]);
+	return {text: text.slice(0, found[0].index).replace(/[ ,;:(]+$/, ''), names};
+}
+
 // The choices of an ENUM: ('a','b') gives the list a, b. MySQL doubles the quotes and the \\ in it
 function enumValues(info) {
 	return info.ENUM.slice(2, -2).split("','").map(value => value.replaceAll("''", "'").replaceAll('\\\\', '\\'));

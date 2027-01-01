@@ -4,6 +4,7 @@
 	<meta charset="utf-8">
 	<title>{table}, example page</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<link rel="stylesheet" href="../lib/choice.css">
 	<style>
 		body { font: 16px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; }
 		table { border-collapse: collapse; }
@@ -12,6 +13,7 @@
 		label input, label select, label textarea { display: block; }
 		#list { overflow-x: auto; }
 		.voice { margin-left: 6px; border: 0; background: none; cursor: pointer; }
+		.field { max-width: 640px; margin: 10px 0; }
 		.refusal { display: block; color: #a3161b; }
 		[aria-invalid=true] { outline: 2px solid #a3161b; }
 	</style>
@@ -34,6 +36,7 @@
 	const FILES = {upload: '../lib/upload.php', folder: '../files'}; // where the files are sent, and read
 	const VOICE = '../voice'; // adds a button to listen to each label: see lib/voice.py. Remove this line if you do not want it
 	</script>
+	<script src="../lib/choice.js"></script>
 	<script src="{library}"></script>
 	{texts}
 	<script src="{generated}"></script>

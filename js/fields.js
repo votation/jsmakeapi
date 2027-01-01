@@ -48,7 +48,7 @@ const FIELD_KINDS = {
 };
 const ALL_KINDS = Object.assign({}, ...Object.values(FIELD_KINDS));
 // The words that belong to a kind. PAST and FUTURE limit a date
-const isKindWord = word => ['MULTILNG', 'DIGITS', 'EMAIL', 'PHONE', 'URL', 'DOMAIN', 'MONEY', 'CURRENCY', 'FILE', 'COLOR', 'PASSWORD', 'PAST', 'FUTURE'].includes(word) || word.startsWith('CODE_') || word.startsWith('SIZE_');
+const isKindWord = word => ['MULTILNG', 'DIGITS', 'EMAIL', 'PHONE', 'URL', 'DOMAIN', 'MONEY', 'CURRENCY', 'FILE', 'COLOR', 'PASSWORD', 'PAST', 'FUTURE', 'LEVEL'].includes(word) || word.startsWith('CODE_') || word.startsWith('SIZE_');
 const typeFamily = type => type.replace(/\(.*/, '');
 
 // WHICH KIND IS THIS FIELD? '' when it matches none: the MySQL type then says everything
@@ -126,7 +126,7 @@ function drawKind(box, table, column) {
 		const options = node(select, 'optgroup', '', {label: T(group)});
 		for (const [name, {title}] of Object.entries(kinds)) options.append(new Option(T(title), name, false, name == kind));
 	}
-	const details = {code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, file: drawFile, date: drawDates, datetime: drawDates, password: drawPassword}[kind];
+	const details = {whole: drawValues, code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, file: drawFile, date: drawDates, datetime: drawDates, password: drawPassword}[kind];
 	if (details) details(box, table, column);
 }
 
@@ -138,6 +138,26 @@ function drawCode(box, table, column) {
 		setJson(table, column.name, word == 'CODE_JSON');
 	});
 	node(box, 'p', T('Shown as text, never run by the page.'), {className: 'note'});
+}
+
+// The names of the values of a number, written in the comment: "Rights: 0=None, 1=Read". The form then shows buttons or a list instead of a number to type
+function drawValues(box, table, column) {
+	const {words, text} = readComment(column.comment);
+	const read = comment => splitValues({COMMENT: comment, TEST: 'int'});
+	const {text: title, names} = read(text);
+	formLine(box, 'Names of the values', 'input', {id: 'field_values', value: names.map(name => name.join('=')).join(', '), placeholder: T('0=None, 1=Read, 2=Add'), spellcheck: false}, value => {
+		const wanted = read(value).names;
+		if (value.trim() && (!wanted.length || wanted.some(([, name]) => !name))) return alert(T('Write at least two values with their names, for example 0=None, 1=Read, 2=Add.'));
+		const list = wanted.map(name => name.join('=')).join(', ');
+		column.comment = writeComment(list ? words : words.filter(word => word != 'LEVEL'), [title, list].filter(Boolean).join(': '));
+		// The API then refuses the other numbers
+		const numbers = wanted.map(([number]) => Number(number)).sort((a, b) => a - b);
+		if (list && numbers.every((number, i) => number == numbers[0] + i)) setLimits(table, column.name, [String(numbers[0]), String(numbers.at(-1))]);
+	});
+	if (names.length) formLine(box, 'Each value contains the previous ones', 'input', {id: 'field_level', type: 'checkbox', checked: words.includes('LEVEL')}, value => {
+		column.comment = writeComment(value ? [...words, 'LEVEL'] : words.filter(word => word != 'LEVEL'), text);
+	});
+	node(box, 'p', T('With few possible values, the form shows a row of buttons instead of a number to type. The names can be translated.'), {className: 'note'});
 }
 
 function drawPassword(box) {

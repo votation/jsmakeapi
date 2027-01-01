@@ -32,6 +32,8 @@ function jsField(info, suggestion) {
 	const {COMMENT, SQLTYPE, ...field} = info;
 	if (suggestion) field.REFERENCE = suggestion;
 	if (field.ENUM) field.ENUM = enumValues(field).join('|');
+	const {names} = splitValues(info);
+	if (names.length) field.VALUES = names.map(([value]) => value).join('|'); // the values that have a name: see lib/lang/
 	if (SQLTYPE.endsWith('text')) field.BYTES = 1; // LENGTH is in bytes, not in characters
 	const decimals = SQLTYPE.match(/^decimal\(\d+,(\d+)\)/);
 	if (decimals) field.DECIMALS = Number(decimals[1]);

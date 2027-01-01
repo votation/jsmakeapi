@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const quote = text => '`' + text.replace(/\\|`|\$\{/g, '\\$&') + '`';
-const names = fs.readdirSync(`${root}/lib`).filter(name => /\.(php|py|js|html|json)$/.test(name) && (name != 'generated.js')).sort();
+const names = fs.readdirSync(`${root}/lib`).filter(name => /\.(php|py|js|css|html|json)$/.test(name) && (name != 'generated.js')).sort();
 const files = names.map(name => `'lib/${name}': ${quote(fs.readFileSync(`${root}/lib/${name}`, 'utf8'))}`);
 const text = `// COPY OF THE FILES OF lib/, to put them in the archive. Written by test/copy_lib.js: do not edit it by hand
 const LIB_FILES = {

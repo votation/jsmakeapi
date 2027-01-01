@@ -1,5 +1,138 @@
 // COPY OF THE FILES OF lib/, to put them in the archive. Written by test/copy_lib.js: do not edit it by hand
 const LIB_FILES = {
+'lib/choice.css': `/* A ROW OF BUTTONS (choice.js). This file is the same in the projects that use it.
+   Colours: change these variables, here or in your own style sheet */
+:root {
+	--choice-border: rgba(128, 128, 128, 0.6);
+	--choice-chosen: #0d4988; /* the chosen value */
+	--choice-chosen-text: white;
+	--choice-below: rgba(13, 110, 200, 0.28); /* the values that the chosen one contains */
+	--choice-nothing: #666666; /* « nothing » is chosen */
+	--choice-focus: #e69a2d;
+}
+.choice_row { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; box-sizing: border-box; max-width: 100%; border: 1px solid var(--choice-border); border-radius: 5px; overflow: hidden; }
+.choice_row > span { position: relative; display: flex; align-items: center; justify-content: center; padding: 5px 10px; font-size: 0.85em; text-align: center; }
+.choice_row > span[hidden] { display: none; }
+.choice_row > span + span:not(.choice_empty[hidden] + span) { border-inline-start: 1px solid var(--choice-border); }
+/* The real radio button covers the whole cell, invisible: the browser keeps handling the click and the keyboard */
+.choice_row > span > input[type=radio] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice_row > span:hover { background-color: rgba(128, 128, 128, 0.2); }
+/* The chosen value is also underlined, for those who do not see the colours */
+.choice_row > span:has(:checked) { background-color: var(--choice-chosen); color: var(--choice-chosen-text); text-decoration: underline; text-underline-offset: 3px; }
+.choice_row > span:has(:focus-visible) { outline: 3px solid var(--choice-focus); outline-offset: -3px; }
+.choice_row > span > input:disabled { cursor: default; }
+.choice_row > span:has(:disabled:not(:checked)) { opacity: 0.45; }
+/* Cumulative values: those that the chosen one contains are coloured too, and « nothing » stays grey */
+.choice_cumulative > span:not(.choice_empty, .choice_empty + span):has(~ span :checked) { background-color: var(--choice-below); opacity: 1; }
+.choice_cumulative > .choice_empty + span:has(:checked) { background-color: var(--choice-nothing); }
+/* When the system sets its own colours */
+@media (forced-colors: active) { .choice_row > span:has(:checked) { outline: 3px solid Highlight; outline-offset: -3px; } }
+
+/* ANY FIELD FACING ITS LABEL, on one line: <div class="field_line"><span>the label</span> the field </div>. On a phone, the field goes below */
+.field_line { display: flex; align-items: center; justify-content: space-between; gap: 3px 15px; padding: 5px 0; }
+.field_line > :last-child { flex: none; max-width: 60%; }
+.field_line small { opacity: 0.6; }
+@media (max-width: 700px) {
+	.field_line { display: block; }
+	.field_line > :first-child { display: block; margin-bottom: 4px; }
+	.field_line > :last-child { max-width: 100%; }
+	.field_line > .choice_row { display: grid; }
+	.field_line > .choice_row > span { padding: 9px 2px; overflow-wrap: anywhere; }
+}
+`,
+
+'lib/choice.js': `//========================================================================
+// CHOOSE ONE OF A FEW VALUES: A ROW OF BUTTONS (fr : choisir une valeur parmi quelques-unes, avec une rangée de boutons)
+//========================================================================
+// This file is the same in the projects that use it. No library. The look comes from choice.css.
+// Every choice is visible and one click is enough. Above about 6 values, a select is easier to read.
+//
+//	const row = choiceRow([{ value: 0, text: 'None' }, { value: 1, text: 'Read' }, { value: 2, text: 'Create' }], { value: 1, required: true });
+//	form.append(row);
+//
+// Then use it like a select: row.value (always a text), row.disabled, row.required, row.focus(), the events input and change...
+// These are real radio buttons: they work with the keyboard (Tab, then the arrows) and with screen readers.
+// Do not put the row inside a <label>: a label is for one field only. Give the id of the text in labelledby.
+//
+//	choices      [{ value, text, title, disabled }]: title is shown when the mouse is over, a disabled choice is visible but cannot be chosen
+//	name         the name of the field, if the form is sent without JavaScript
+//	value        the current value. If it is not in the list, it gets its own button, so that it is never lost
+//	required     false: a first button, showing emptyText, means « no answer »
+//	cumulative   true: each value contains the previous ones, which are coloured too. The first one means « nothing »
+//	labelledby   the id of the element that names the field
+let choiceRows = 0; // each row needs its own name, otherwise two rows would share one choice
+
+function choiceRow(choices, { name = '', value = '', required = false, cumulative = false, labelledby = '', emptyText = '–' } = {}) {
+	const row = document.createElement('div');
+	row.className = cumulative ? 'choice_row choice_cumulative' : 'choice_row';
+	row.setAttribute('role', 'radiogroup');
+	if (labelledby) row.setAttribute('aria-labelledby', labelledby);
+	name ||= 'choice_' + (++choiceRows);
+
+	// The radio button is invisible and covers its whole cell (choice.css)
+	const addButton = ({ value, text, title = '', disabled = false }) => {
+		const cell = document.createElement('span'), radio = document.createElement('input'), words = document.createElement('span');
+		radio.type = 'radio';
+		radio.name = name;
+		radio.value = value;
+		radio.title = title;
+		radio.setAttribute('aria-label', text);
+		words.textContent = text;
+		words.setAttribute('aria-hidden', 'true'); // already read from the radio button
+		cell.append(radio, words);
+		row.append(cell);
+		return { radio, cell, closed: disabled };
+	};
+	const empty = addButton({ value: '', text: emptyText });
+	empty.cell.className = 'choice_empty';
+	const buttons = [empty, ...choices.map(addButton)];
+	const radios = () => buttons.map(button => button.radio);
+
+	let off = false;
+	const properties = {
+		value: {
+			get: () => radios().find(radio => radio.checked)?.value ?? '',
+			set: value => {
+				value = String(value ?? '');
+				if (!radios().some(radio => radio.value == value)) {
+					buttons.push(addButton({ value: value, text: value }));
+					row.disabled = off;
+					row.required = empty.cell.hidden;
+				}
+				for (const radio of radios()) radio.checked = (radio.value == value) && !(radio == empty.radio && empty.cell.hidden);
+			}
+		},
+		disabled: {
+			get: () => off,
+			set: disabled => {
+				off = Boolean(disabled);
+				for (const { radio, closed } of buttons) radio.disabled = off || closed || (radio == empty.radio && empty.cell.hidden);
+			}
+		},
+		required: {
+			get: () => empty.cell.hidden,
+			set: needed => {
+				const before = row.value;
+				empty.cell.hidden = Boolean(needed);
+				for (const radio of radios()) radio.required = Boolean(needed);
+				row.disabled = off;
+				if (!before) empty.radio.checked = !needed;
+			}
+		},
+		validity: { get: () => buttons[1].radio.validity }
+	};
+	Object.defineProperties(row, properties);
+	row.setCustomValidity = message => buttons[1].radio.setCustomValidity(message);
+	row.checkValidity = () => radios().every(radio => radio.checkValidity());
+	row.reportValidity = () => buttons[1].radio.reportValidity();
+	row.focus = () => (radios().find(radio => radio.checked) || radios().find(radio => !radio.disabled))?.focus();
+
+	row.required = required;
+	row.value = value;
+	return row;
+}
+`,
+
 'lib/common.js': `// SHARED FUNCTIONS CALLED BY generated.js
 // The page first gives the address of the APIs, where {server} is replaced by the name of the database:
 //   <script>const API_BASE = 'https://{server}.example.org/apiV1';</script>
@@ -194,7 +327,18 @@ function fillText(identifier) {
 	}
 }
 
-// A choice of a list (ENUM): its text, or the value itself
+// THE POSSIBLE VALUES OF A FIELD, when there are few: the choices of an ENUM, the whole numbers allowed by a CHECK (0 to 4),
+// or those that have a name in the SQL comment (0=None, 1=Read). undefined when any value can be typed
+const MOST_CHOICES = 20;
+function possibleValues(info) {
+	if (info.ENUM) return info.ENUM.split('|');
+	if (info.TEST != 'int') return undefined;
+	const limits = Object.fromEntries(readLimits(info));
+	const first = limits['>='] ?? (limits['>'] + 1), last = limits['<='] ?? (limits['<'] - 1);
+	if ((last >= first) && (last - first < MOST_CHOICES)) return Array.from({length: last - first + 1}, (_, i) => String(first + i));
+	return info.VALUES?.split('|');
+}
+// The text of a value: translated, or the value itself
 const shownChoice = (info, choice) => findText(\`\${info.TRANSLATION}.\${choice}\`) ?? choice;
 
 // READING ALOUD, if the page says where the sound files are: const VOICE = 'voice';
@@ -258,10 +402,11 @@ function shownText(info, value) {
 function addValue(parent, tag, field, info, record) {
 	const value = record[field];
 	const node = addNode(parent, tag);
-	if (!value) node.textContent = value ?? '';
+	if ((value ?? '') === '') node.textContent = '';
+	else if (possibleValues(info)) node.textContent = shownChoice(info, value);
+	else if (!value) node.textContent = value;
 	else if (info.FILE && fileAddress(value)) addFile(node, value);
 	else if (info.URL && /^https?:\\/\\//i.test(value)) addLink(node, value, value);
-	else if (info.ENUM) node.textContent = shownChoice(info, value);
 	else if (info.CURRENCY || !info.MONEY || !record[field + '_currency']) node.textContent = shownText(info, value);
 	else node.textContent = shownAmount(value, record[field + '_currency']);
 	if (value && Object.keys(info).some(word => word.startsWith('CODE_'))) Object.assign(node.style, {fontFamily: 'monospace', whiteSpace: 'pre-wrap'});
@@ -343,7 +488,7 @@ function showForm(node, table, title, fields, record = {}) {
 		// Fields that the API would refuse: reserved for administrators, or that never change once added
 		const isPermanent = info.PERMANENT || ((info.TEST == 'uuid') && !info.EVOLUTIVE);
 		const isLocked = Boolean((info.READONLY && !isAdmin) || (editing && isPermanent));
-		for (const control of controls(inputs[field])) control.disabled = isLocked;
+		for (const control of [...controls(inputs[field]), inputs[field]]) control.disabled = isLocked;
 	}
 	// Without this, leaving a field shows its message, which moves the button before the click ends: the click would be lost
 	addNode(form, 'button', translate('save')).onmousedown = event => event.preventDefault();
@@ -367,11 +512,13 @@ function showForm(node, table, title, fields, record = {}) {
 }
 
 // Some fields have several controls, one text box per language for example. Only one, given by addInput(), holds the value to send
-const controls = input => [...input.closest('label').querySelectorAll('input, select, textarea, button:not(.voice)')];
+const fieldBox = input => input.closest('.field') ?? input.closest('label');
+const controls = input => [...fieldBox(input).querySelectorAll('input, select, textarea, button:not(.voice)')];
 
 // info comes from generated.js: ENUM = possible choices, LENGTH = maximum length, REQUIRED = required, TEST = type,
 // and the words written between brackets in the SQL: MULTILNG, FILE, COLOR, CURRENCY, PHONE, PASSWORD, CODE_HTML...
 function addInput(form, field, info, value, editing) {
+	if (possibleValues(info)) return addChoiceInput(form, field, info, value, editing);
 	const label = addNode(form, 'label', translate(info.TRANSLATION));
 	if (typeof VOICE != 'undefined') addVoice(label, info.TRANSLATION);
 	const target = linkedTable(info);
@@ -383,14 +530,8 @@ function addInput(form, field, info, value, editing) {
 		: info.PASSWORD ? () => addPasswordInput(label, info, editing)
 		: info.PHONE ? () => addPhoneInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '')
 		: info.CURRENCY ? () => addCurrencyInput(label, value ?? (editing ? '' : info.DEFAULT) ?? '') : undefined;
-	const input = special ? special() : addNode(label, info.ENUM ? 'select' : ((info.LENGTH > 255) && !info.URL && !info.EMAIL ? 'textarea' : 'input'));
-	if (special) {} // already filled in
-	else if (info.ENUM)
-	{
-		if (!info.REQUIRED && (info.NULLABLE == 'YES')) input.append(new Option('', ''));
-		for (const choice of info.ENUM.split('|')) input.append(new Option(shownChoice(info, choice), choice));
-	}
-	else if (input.tagName == 'INPUT') input.type = (field == 'passwd') ? 'password' : ({date: 'date', datetime: 'datetime-local', int: 'number', decimal: 'number', boolean: 'checkbox'}[info.TEST] ?? (info.EMAIL ? 'email' : info.URL ? 'url' : 'text'));
+	const input = special ? special() : addNode(label, (info.LENGTH > 255) && !info.URL && !info.EMAIL ? 'textarea' : 'input');
+	if (!special && (input.tagName == 'INPUT')) input.type = (field == 'passwd') ? 'password' : ({date: 'date', datetime: 'datetime-local', int: 'number', decimal: 'number', boolean: 'checkbox'}[info.TEST] ?? (info.EMAIL ? 'email' : info.URL ? 'url' : 'text'));
 	if (info.DIGITS) input.inputMode = 'numeric'; // the number keyboard of a phone
 	if (code)
 	{
@@ -399,13 +540,54 @@ function addInput(form, field, info, value, editing) {
 	}
 	if (input.type == 'number') input.step = (info.TEST == 'int') ? 1 : 'any';
 	if (input.type == 'datetime-local') input.step = 1; // to keep the seconds
-	input.name = field;
-	// An empty secret field means "unchanged" when editing: the API never sends it back
-	input.required = Boolean(info.REQUIRED || (editing && (info.NULLABLE == 'NO'))) && !(editing && info.SECRET);
 	if (input.type == 'checkbox') input.checked = Boolean(Number(value ?? info.DEFAULT ?? 0));
 	else if (!special) input.value = value ?? (editing ? '' : info.DEFAULT) ?? '';
+	return finishInput(label, input, field, info, editing);
+}
 
-	addNode(label, 'small', '', 'refusal').setAttribute('role', 'alert');
+// ONE VALUE AMONG A FEW, facing its label on one line (choice.css).
+// Up to 6 short choices, a row of buttons (choice.js): everything can be seen, one click is enough. Otherwise a list
+const MOST_BUTTONS = 6, LONGEST_ROW = 50; // values, and letters in all
+function addChoiceInput(form, field, info, value, editing) {
+	const box = addNode(form, 'div', '', 'field');
+	const values = possibleValues(info);
+	const choices = values.map(value => ({value, text: shownChoice(info, value)}));
+	const isRow = (typeof choiceRow == 'function') && (choices.length <= MOST_BUTTONS) && (choices.map(({text}) => text).join('').length <= LONGEST_ROW);
+	const line = addNode(box, isRow ? 'div' : 'label', '', 'field_line'); // a label is for one control only, not for a row of buttons
+	const start = addNode(line, 'span');
+	const title = addNode(start, 'span', translate(info.TRANSLATION));
+	if (typeof VOICE != 'undefined') addVoice(start, info.TRANSLATION);
+	const first = value ?? (editing ? '' : info.DEFAULT) ?? '';
+	const canBeEmpty = !info.REQUIRED && (info.NULLABLE == 'YES');
+
+	let input;
+	if (isRow)
+	{
+		title.id = \`label_\${document.querySelectorAll('.field').length}_\${field}\`;
+		input = choiceRow(choices, {value: first, required: !canBeEmpty, cumulative: Boolean(info.LEVEL), labelledby: title.id});
+		line.append(input);
+	}
+	else
+	{
+		input = addNode(line, 'select');
+		if (canBeEmpty) input.append(new Option('', ''));
+		// The current value is kept, even if it is no longer in the list
+		if ((first !== '') && !values.includes(String(first))) choices.push({value: first, text: first});
+		for (const {value, text} of choices) input.append(new Option(text, value));
+		input.value = first;
+	}
+	return finishInput(box, input, field, info, editing);
+}
+
+// What every field has: its name, the place for the reason of a refusal, and its check after each change
+function finishInput(box, input, field, info, editing) {
+	input.name = field;
+	// An empty secret field means "unchanged" when editing: the API never sends it back
+	const required = Boolean(info.REQUIRED || (editing && (info.NULLABLE == 'NO'))) && !(editing && info.SECRET);
+	if (input.classList.contains('choice_row')) input.required = input.required || required; // already without the empty choice
+	else input.required = required;
+
+	addNode(box, 'small', '', 'refusal').setAttribute('role', 'alert');
 	input.onchange = () => {
 		// Show the number as it will be saved. When no country has its code, it stays as written, to be corrected
 		if (info.PHONE && readPhone(input.value, input.dataset.country).country) input.value = readInput(input, info);
@@ -782,7 +964,7 @@ function checkInput(input, info) {
 	else if (input.validity.badInput) refusal = checkMessage(info.TEST); // text in a number, unfinished date
 	else refusal = checkField({...info, REQUIRED: input.required}, readInput(input, info));
 	const advice = (info.PHONE && !refusal) ? phoneAdvice(input) : ''; // shown, but the form can be sent
-	input.parentNode.querySelector('.refusal').textContent = refusal || advice;
+	fieldBox(input).querySelector('.refusal').textContent = refusal || advice;
 	input.setAttribute('aria-invalid', Boolean(refusal));
 	return !refusal;
 }
@@ -1019,6 +1201,7 @@ async function cropPhoto(parent, file, { width = 600, height = 600, type = 'imag
 	<meta charset="utf-8">
 	<title>{table}, example page</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<link rel="stylesheet" href="../lib/choice.css">
 	<style>
 		body { font: 16px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; }
 		table { border-collapse: collapse; }
@@ -1027,6 +1210,7 @@ async function cropPhoto(parent, file, { width = 600, height = 600, type = 'imag
 		label input, label select, label textarea { display: block; }
 		#list { overflow-x: auto; }
 		.voice { margin-left: 6px; border: 0; background: none; cursor: pointer; }
+		.field { max-width: 640px; margin: 10px 0; }
 		.refusal { display: block; color: #a3161b; }
 		[aria-invalid=true] { outline: 2px solid #a3161b; }
 	</style>
@@ -1049,6 +1233,7 @@ async function cropPhoto(parent, file, { width = 600, height = 600, type = 'imag
 	const FILES = {upload: '../lib/upload.php', folder: '../files'}; // where the files are sent, and read
 	const VOICE = '../voice'; // adds a button to listen to each label: see lib/voice.py. Remove this line if you do not want it
 	</script>
+	<script src="../lib/choice.js"></script>
 	<script src="{library}"></script>
 	{texts}
 	<script src="{generated}"></script>

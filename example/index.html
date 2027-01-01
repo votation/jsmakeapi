@@ -3,11 +3,13 @@
 <head>
 	<meta charset="utf-8">
 	<title>The club, example page</title>
+	<link rel="stylesheet" href="../lib/choice.css">
 	<style>
 		body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; }
 		td, th { padding: 4px 10px; border: 1px solid silver; text-align: left; }
 		label { display: block; margin: 6px 0; }
 		label input, label select, label textarea { display: block; }
+		.field { max-width: 640px; margin: 10px 0; }
 		.refusal { display: block; color: #b00020; }
 		[aria-invalid=true] { outline: 2px solid #b00020; }
 	</style>
@@ -27,6 +29,7 @@
 
 	<script>const API_BASE = '../{server}.example.org/apiV1';
 	const FILES = {upload: '../lib/upload.php', folder: '../files'}; // where the photos are sent, and read</script>
+	<script src="../lib/choice.js"></script>
 	<script src="../lib/common.js"></script>
 	<script src="../lib/lang/en.js"></script>
 	<script src="../lib/generated.js"></script>

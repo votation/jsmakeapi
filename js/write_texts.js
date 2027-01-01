@@ -18,7 +18,9 @@ function textGroups(tables, codes) {
 		const texts = [[table, readableName(table), readableName(table)], [one, readableName(one.replace(/ie$/, 'y')), readableName(one)]];
 		for (const [field, info] of Object.entries(schema.FIELDS))
 		{
-			texts.push([info.TRANSLATION, readableName(field), splitComment(info.COMMENT).text || readableName(field)]);
+			const {text, names} = splitValues(info);
+			texts.push([info.TRANSLATION, readableName(field), text || readableName(field)]);
+			for (const [value, name] of names) texts.push([`${info.TRANSLATION}.${value}`, name, name]);
 			if (info.ENUM) for (const choice of enumValues(info)) texts.push([`${info.TRANSLATION}.${choice}`, choice, choice]);
 		}
 		return {title: `${table} (server ${base})`, texts};

@@ -1,0 +1,39 @@
+/* A ROW OF BUTTONS (choice.js). This file is the same in the projects that use it.
+   Colours: change these variables, here or in your own style sheet */
+:root {
+	--choice-border: rgba(128, 128, 128, 0.6);
+	--choice-chosen: #0d4988; /* the chosen value */
+	--choice-chosen-text: white;
+	--choice-below: rgba(13, 110, 200, 0.28); /* the values that the chosen one contains */
+	--choice-nothing: #666666; /* « nothing » is chosen */
+	--choice-focus: #e69a2d;
+}
+.choice_row { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; box-sizing: border-box; max-width: 100%; border: 1px solid var(--choice-border); border-radius: 5px; overflow: hidden; }
+.choice_row > span { position: relative; display: flex; align-items: center; justify-content: center; padding: 5px 10px; font-size: 0.85em; text-align: center; }
+.choice_row > span[hidden] { display: none; }
+.choice_row > span + span:not(.choice_empty[hidden] + span) { border-inline-start: 1px solid var(--choice-border); }
+/* The real radio button covers the whole cell, invisible: the browser keeps handling the click and the keyboard */
+.choice_row > span > input[type=radio] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice_row > span:hover { background-color: rgba(128, 128, 128, 0.2); }
+/* The chosen value is also underlined, for those who do not see the colours */
+.choice_row > span:has(:checked) { background-color: var(--choice-chosen); color: var(--choice-chosen-text); text-decoration: underline; text-underline-offset: 3px; }
+.choice_row > span:has(:focus-visible) { outline: 3px solid var(--choice-focus); outline-offset: -3px; }
+.choice_row > span > input:disabled { cursor: default; }
+.choice_row > span:has(:disabled:not(:checked)) { opacity: 0.45; }
+/* Cumulative values: those that the chosen one contains are coloured too, and « nothing » stays grey */
+.choice_cumulative > span:not(.choice_empty, .choice_empty + span):has(~ span :checked) { background-color: var(--choice-below); opacity: 1; }
+.choice_cumulative > .choice_empty + span:has(:checked) { background-color: var(--choice-nothing); }
+/* When the system sets its own colours */
+@media (forced-colors: active) { .choice_row > span:has(:checked) { outline: 3px solid Highlight; outline-offset: -3px; } }
+
+/* ANY FIELD FACING ITS LABEL, on one line: <div class="field_line"><span>the label</span> the field </div>. On a phone, the field goes below */
+.field_line { display: flex; align-items: center; justify-content: space-between; gap: 3px 15px; padding: 5px 0; }
+.field_line > :last-child { flex: none; max-width: 60%; }
+.field_line small { opacity: 0.6; }
+@media (max-width: 700px) {
+	.field_line { display: block; }
+	.field_line > :first-child { display: block; margin-bottom: 4px; }
+	.field_line > :last-child { max-width: 100%; }
+	.field_line > .choice_row { display: grid; }
+	.field_line > .choice_row > span { padding: 9px 2px; overflow-wrap: anywhere; }
+}

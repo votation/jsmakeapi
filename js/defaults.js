@@ -309,17 +309,21 @@ CREATE TABLE club.outings (
 CREATE TABLE club.administrators (
   uuid char(36) NOT NULL COMMENT 'Universal unique identifier',
   citizen_uuid char(36) NOT NULL COMMENT 'Account of the administrator',
-  table_administrators int DEFAULT 0 NOT NULL COMMENT 'Rights on administrators',
-  table_categories int DEFAULT 0 NOT NULL COMMENT 'Rights on categories',
-  table_citizens int DEFAULT 0 NOT NULL COMMENT 'Rights on citizens',
-  table_outings int DEFAULT 0 NOT NULL COMMENT 'Rights on outings',
+  table_administrators int DEFAULT 0 NOT NULL COMMENT '[LEVEL] Rights on administrators: 0=None, 1=Read, 2=Add, 3=Edit, 4=Delete',
+  table_categories int DEFAULT 0 NOT NULL COMMENT '[LEVEL] Rights on categories: 0=None, 1=Read, 2=Add, 3=Edit, 4=Delete',
+  table_citizens int DEFAULT 0 NOT NULL COMMENT '[LEVEL] Rights on citizens: 0=None, 1=Read, 2=Add, 3=Edit, 4=Delete',
+  table_outings int DEFAULT 0 NOT NULL COMMENT '[LEVEL] Rights on outings: 0=None, 1=Read, 2=Add, 3=Edit, 4=Delete',
   updated datetime DEFAULT NULL COMMENT 'Date of last update',
   updated_by char(36) DEFAULT NULL COMMENT 'Last account that edited the record',
   created datetime DEFAULT CURRENT_TIMESTAMP NOT NULL COMMENT 'Date of creation',
   created_by char(36) DEFAULT NULL COMMENT 'Account that created the record',
   PRIMARY KEY (uuid),
   UNIQUE KEY (citizen_uuid),
-  FOREIGN KEY (citizen_uuid) REFERENCES club.citizens (uuid)
+  FOREIGN KEY (citizen_uuid) REFERENCES club.citizens (uuid),
+  CHECK (table_administrators BETWEEN 0 AND 4),
+  CHECK (table_categories BETWEEN 0 AND 4),
+  CHECK (table_citizens BETWEEN 0 AND 4),
+  CHECK (table_outings BETWEEN 0 AND 4)
 ) COMMENT '[ADMIN] The administrators and their rights';
 
 -- Filled by lib/init_api.php and ignored by the generator: the log of calls, used by the quota, and the history of changes

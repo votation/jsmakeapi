@@ -99,6 +99,7 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `lib/passkey.php` | login without a password, with a passkey: Touch ID, Face ID, Windows Hello, code of the phone |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
 | `lib/crop.js` | crop and reduce a photo in the page, before sending it. `lib/common.js` loads it when a field needs it. It also works alone: `cropPhoto(element, file, {width: 600, height: 600})` gives the new file |
+| `lib/choice.js`, `lib/choice.css` | a row of buttons to choose one of a few values, and a field facing its label on one line. Load both in your page, before `lib/common.js`. They also work alone: `choiceRow([{value: 0, text: 'None'}, {value: 1, text: 'Read'}], {value: 1, required: true})` is used like a `<select>` |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
 | `lib/upload.php` | receives photos and files, checks them and gives them a name |
 | `lib/lang/` | the texts of the pages, one file per language |
@@ -185,11 +186,20 @@ Rights are set in the SQL comments, between square brackets.
 | `[PHONE]` | an international number, saved as `+33612345678`. The form shows the list of countries with their flags, and visitors write the number as they are used to (`06 12 34 56 78`, `+41 79...`, `0033 6...`): the country follows the number, and a wrong length is pointed out without blocking. The first country is the one of the browser's language, or `const PHONE_COUNTRY = 'CH';` in your page |
 | `[PASSWORD]` | a password. The form asks for it twice, or makes a strong one. The API refuses less than 12 characters, saves only a bcrypt fingerprint (`varchar(64)`) and never sends it back. If a required password is missing, the API makes one and gives it once, in `passwords`. To check it in a code block: `password_verify($typed, $record['field'])` |
 | `[MONEY]` | an amount. Its currency is in the field of the same name followed by `_currency`, marked `[CURRENCY]`: `price` and `price_currency` |
+| `[LEVEL]` | a number where each value contains the previous ones: the lower ones are coloured too |
 | `[CODE_HTML]`, `[CODE_JSON]`, `[CODE_CSS]`... | code, always shown as text and never run |
 | `[FILE]` | the name of a file received by `lib/upload.php` |
 | `[FILE\|SIZE_600x600]` | a photo of this width and height, in pixels. The form shows a frame of this shape: people move and zoom their photo, and the page reduces it before sending it |
 
 In the editor, choose what the field holds (an e-mail address, a phone number, an amount, a photo...): the MySQL type, the `CHECK` and these words are filled in for you. For a text in several languages, it also shows how many letters fit in each one.
+
+When few values are possible, the form shows them all instead of a box to type in: a row of buttons up to 6 values, a list above. This concerns an `ENUM`, and a whole number limited by its `CHECK` to 20 values at most. To give names to the numbers, write them at the end of the comment. They can be translated in `lib/lang/`, like the other texts:
+
+```sql
+`table_outings` int NOT NULL DEFAULT 0 COMMENT '[LEVEL] Rights on outings: 0=None, 1=Read, 2=Add, 3=Edit, 4=Delete' CHECK (`table_outings` BETWEEN 0 AND 4)
+```
+
+Without the `CHECK`, the form offers the named values, but the API accepts any number.
 
 Separate several words with a bar: `[PUBLIC|MULTILNG]`.
 
