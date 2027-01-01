@@ -56,7 +56,18 @@ A server is a database and the API that serves it. "All servers" shows them side
 
 ![Two linked servers](example/servers.png)
 
-The downloaded `.sql` creates a new database. It does not change a database that already holds records.
+The downloaded `.sql` creates a new database. To change a database that already holds records, see below.
+
+### Change an existing database
+
+In "Draw", **Change an existing database** compares the structure of your database today (an export without the records, from phpMyAdmin or `mysqldump --no-data`) with the drawing, and writes the SQL that goes from one to the other. Nothing is run for you: read this file, make a copy of the database, then run it.
+
+- A field or a table that disappears from the drawing is **kept**, until you tick that you accept to lose its data.
+- A renamed field or table keeps its content: the page recognizes it by its description, and asks you.
+- The file starts with controls. They count the records that would not fit: a text that is too long, a value that breaks a new rule, doubles, a link to nothing. If there are any, the file stops before changing anything.
+- A new required field asks for the value to give to the records that already exist.
+
+It works with MySQL 8.0.19 or later and MariaDB 10.5 or later. Triggers, views and primary keys are left to you. `test/change.js` runs each kind of change on a real database that holds records.
 
 ![Overview of tables and methods](example/overview.png)
 

@@ -45,3 +45,16 @@ select, input:not([type]), input[type=number], input[type=text] { font: inherit;
 .field_detail { padding: 6px 0 6px 10px; border-left: 3px solid #84b9f3; }
 .danger { color: #a3161b; }
 @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; height: auto; } #board { height: 60vh; } }
+
+/* Changing an existing database */
+#change { margin-top: 16px; border-top: 1px solid #c9c7be; }
+#change .answer { display: block; margin: 6px 0; }
+#change .answer select, #change .answer input { font: inherit; padding: 3px 6px; }
+#change ul { list-style: none; margin: 0; padding: 0; }
+#change li { padding: 3px 0; border-bottom: 1px solid #eeece5; }
+#change li label { white-space: nowrap; }
+#change pre { max-height: 420px; overflow: auto; background-color: #f4f3ee; padding: 8px; tab-size: 4; }
+.level { display: inline-block; min-width: 108px; padding: 1px 6px; border-radius: 3px; font-size: 12px; text-align: center; }
+.level.safe { background-color: #e0f0e2; color: #00560d; }
+.level.check { background-color: #fdf0cf; color: #6b4a00; }
+.level.danger { background-color: #a3161b; color: white; }

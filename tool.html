@@ -61,12 +61,19 @@
 			<button id="designer_arrange">Tidy up</button>
 			<label><input type="checkbox" id="designer_fields"> All fields</label>
 			<button id="designer_save" class="main">Download the .sql</button>
+			<button id="designer_change">Change an existing database</button>
 		</div>
 		<div class="workspace">
 			<div id="board"><div id="paper"></div></div>
 			<div id="panel"></div>
 		</div>
-		<p class="note">The .sql file creates a new database and remembers where the tables sit in the diagram. It does not change a database that already exists.</p>
+		<p class="note">The .sql file creates a new database and remembers where the tables sit in the diagram. It does not change a database that already exists: for that, use “Change an existing database”.</p>
+		<div id="change" hidden>
+			<h2>Change an existing database</h2>
+			<p class="note">Give the structure of the database as it is today: phpMyAdmin > Export > Custom > structure only, or mysqldump --no-data. It is compared with the drawing, in this page only. You get the SQL to read, which keeps your records.</p>
+			<p><label class="button">The structure today, .sql <input type="file" id="change_file" accept=".sql"></label></p>
+			<div id="change_result"></div>
+		</div>
 	</section>
 
 	<section id="generate" hidden>
@@ -97,6 +104,7 @@
 	<script src="js/french.js"></script>
 	<script src="js/sql.js"></script>
 	<script src="js/sql_write.js"></script>
+	<script src="js/sql_change.js"></script>
 	<script src="js/generator.js"></script>
 	<script src="js/write_php.js"></script>
 	<script src="js/write_openapi.js"></script>
@@ -111,6 +119,7 @@
 	<script src="js/translate.js"></script>
 	<script src="js/designer.js"></script>
 	<script src="js/fields.js"></script>
+	<script src="js/changes.js"></script>
 	<script src="js/servers.js"></script>
 </body>
 </html>

@@ -613,16 +613,19 @@ function designerShow() {
 	const select = byId('designer_base');
 	select.replaceChildren(new Option(T('All servers'), ALL_SERVERS, false, all), ...bases.map(base => new Option(base, base, false, base == designer.base)));
 	byId('designer_undo').disabled = !designer.history.length;
-	for (const id of ['designer_table', 'designer_arrange', 'designer_save']) byId(id).disabled = all || !designer.base;
+	for (const id of ['designer_table', 'designer_arrange', 'designer_save', 'designer_change']) byId(id).disabled = all || !designer.base;
 	byId('designer_fields').checked = designer.allFields;
+	if (all || (change.base != designer.base)) byId('change').hidden = true;
 	if (all) { drawServerPanel(); drawServers(); return; }
 	drawPanel();
 	drawSchema();
+	drawChange();
 }
 
 // After new files are opened
 function designerOpen(positions) {
 	Object.assign(designer, {base: '', table: '', field: '', positions, history: []});
+	change.tables = null;
 	const largest = Math.max(0, ...[...project.bases.values()].map(tables => tables.size));
 	designer.allFields = largest <= 14; // a large diagram is easier to read with only the links
 }

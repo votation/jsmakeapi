@@ -20,14 +20,15 @@ function sqlCheckText(check) {
 	return check.replace(/regexp_like\((`\w+`),_utf8mb4'((?:[^'\\]|\\.|'')*)'(,_utf8mb4'c')?\)/gs, (all, field, pattern, exactCase) => `(${field} REGEXP '${exactCase ? '(?-i)' : ''}${pattern}')`);
 }
 
-function sqlTableText(table) {
+// name: with or without its database
+function sqlTableText(table, name = `\`${table.base}\`.\`${table.name}\``) {
 	const names = fields => fields.map(field => `\`${field}\``).join(', ');
 	const lines = [
 		...[...table.columns.values()].map(sqlColumnText),
 		...(table.primary.length ? [`PRIMARY KEY (${names(table.primary)})`] : []),
 		...table.keys.map(key => `${key.kind} ${key.name ? `\`${key.name}\` ` : ''}(${key.fields.join(', ')})`),
 		...table.checks.map(check => `CHECK (${sqlCheckText(check)})`)];
-	return `CREATE TABLE \`${table.base}\`.\`${table.name}\` (\n  ${lines.join(',\n  ')}\n)${table.options ? ` ${table.options}` : ''}${table.comment ? ` COMMENT ${sqlQuote(table.comment)}` : ''};\n`;
+	return `CREATE TABLE ${name} (\n  ${lines.join(',\n  ')}\n)${table.options ? ` ${table.options}` : ''}${table.comment ? ` COMMENT ${sqlQuote(table.comment)}` : ''};\n`;
 }
 
 // A COMPLETE DATABASE. positions = {'base.table': [x, y]}

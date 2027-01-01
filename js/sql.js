@@ -1,6 +1,7 @@
 // READ THE STRUCTURE OF THE DATABASES IN .sql FILES, WITHOUT MYSQL
 // readSql() returns the same description as MySQL 8: types, default values, comments, foreign keys and CHECK constraints.
 // A table: {base, name, comment, options, columns: Map, primary: [fields], keys: [{kind, name, fields}], foreignKeys, checks: [texts]}
+// A foreign key and checkNames (text of a check => name) also keep the names given by MySQL: sql_change.js needs them to remove a constraint.
 // A column: {name, type, nullable, default, comment, extra}. sql_write.js goes the other way.
 // The records (INSERT) are skipped. This file sends nothing and writes nothing: it turns a text into an object.
 
@@ -167,6 +168,7 @@ function sqlDefault(reader, type) {
 		const size = reader.sees('(') ? reader.group().map(inside => inside.value).join('') : '';
 		return `CURRENT_TIMESTAMP${size ? `(${size})` : ''}`;
 	}
+	if ((token.type == 'word') && reader.sees('(')) return `${token.value}(${reader.group().map(inside => inside.value).join('')})`.toLowerCase(); // MariaDB writes uuid() without the outer parenthesis
 	const decimals = type.match(/^decimal\(\d+,(\d+)\)/)?.[1];
 	return minus + (decimals ? Number(token.value).toFixed(decimals) : token.value);
 }
@@ -195,7 +197,7 @@ function sqlColumn(table, reader, warn) {
 		else if (reader.take('UNIQUE')) { reader.take('KEY'); table.keys.push({kind: 'UNIQUE KEY', name: '', fields: [`\`${name}\``]}); }
 		else if (reader.take('DEFAULT')) column.default = sqlDefault(reader, type);
 		else if (reader.take('COMMENT')) column.comment = reader.next().value;
-		else if (reader.take('CHECK')) sqlAddCheck(table, reader.group(), warn);
+		else if (reader.take('CHECK')) sqlAddCheck(table, reader.group(), warn, '', name);
 		else if (reader.take('REFERENCES')) { reader.path(); reader.group(); } // MySQL does not create a foreign key written this way
 		else if (reader.sees('(')) extra.push({type: 'sign', value: '('}, ...reader.group(), {type: 'sign', value: ')'});
 		else extra.push(reader.next()); // COLLATE, CHARACTER SET, AUTO_INCREMENT, ON UPDATE... change nothing for the API
@@ -204,14 +206,21 @@ function sqlColumn(table, reader, warn) {
 	table.columns.set(name, column);
 }
 
-function sqlAddCheck(table, tokens, warn) {
-	try { table.checks.push(sqlCheck(tokens)); }
+// column: MariaDB can keep a check inside the line of its column. It has no name then
+function sqlAddCheck(table, tokens, warn, name = '', column = '') {
+	try
+	{
+		const check = sqlCheck(tokens);
+		table.checks.push(check);
+		if (table.checkNames) table.checkNames[check] = {name, column};
+	}
 	catch (error) { warn(`${table.name}: CHECK constraint ignored, ${error.message}`); }
 }
 
 // ONE LINE OF CREATE TABLE OR ALTER TABLE ... ADD: column, key or constraint
 function sqlDefinition(table, reader, warn) {
-	if (reader.take('CONSTRAINT') && !reader.sees('CHECK') && !reader.sees('PRIMARY') && !reader.sees('FOREIGN') && !reader.sees('UNIQUE')) reader.next(); // its name
+	let constraint = '';
+	if (reader.take('CONSTRAINT') && !reader.sees('CHECK') && !reader.sees('PRIMARY') && !reader.sees('FOREIGN') && !reader.sees('UNIQUE')) constraint = reader.next().value;
 	if (reader.take('PRIMARY', 'KEY'))
 	{
 		while (!reader.end && !reader.sees('(')) reader.next();
@@ -226,11 +235,11 @@ function sqlDefinition(table, reader, warn) {
 		const fields = names(reader.group());
 		reader.expect('REFERENCES');
 		const path = reader.path();
-		const foreignKey = {fields, base: path.length > 1 ? path.at(-2) : table.base, table: path.at(-1), targets: names(reader.group())};
+		const foreignKey = {name: constraint, fields, base: path.length > 1 ? path.at(-2) : table.base, table: path.at(-1), targets: names(reader.group())};
 		foreignKey.actions = sqlText(reader.tokens.slice(reader.at)); // ON DELETE..., ON UPDATE...
 		table.foreignKeys.push(foreignKey);
 	}
-	else if (reader.take('CHECK')) sqlAddCheck(table, reader.group(), warn);
+	else if (reader.take('CHECK')) sqlAddCheck(table, reader.group(), warn, constraint);
 	else if (['KEY', 'INDEX', 'UNIQUE', 'FULLTEXT', 'SPATIAL'].some(word => reader.sees(word))) // indexes change nothing for the API
 	{
 		const kind = ['UNIQUE', 'FULLTEXT', 'SPATIAL'].includes(reader.token.value.toUpperCase()) ? `${reader.next().value.toUpperCase()} KEY` : 'KEY';
@@ -238,7 +247,11 @@ function sqlDefinition(table, reader, warn) {
 		const name = reader.sees('(') ? '' : reader.next().value;
 		const fields = new SqlReader(reader.group());
 		const key = {kind, name, fields: []};
-		while (!fields.end) key.fields.push(sqlText(fields.item()));
+		while (!fields.end)
+		{
+			const [first, ...rest] = fields.item();
+			key.fields.push(sqlText([first.type == 'word' ? {type: 'name', value: first.value} : first, ...rest])); // email and `email` are the same field
+		}
 		table.keys.push(key);
 	}
 	else sqlColumn(table, reader, warn);
@@ -302,7 +315,7 @@ function sqlCreateTable(bases, reader, locate, warn) {
 	const [base, name] = locate(reader.path());
 	if (mayExist && bases.get(base)?.has(name)) return;
 	if (!reader.sees('(')) throw new Error('the list of columns is missing');
-	const table = {base, name, comment: '', options: '', columns: new Map(), primary: [], keys: [], foreignKeys: [], checks: []};
+	const table = {base, name, comment: '', options: '', columns: new Map(), primary: [], keys: [], foreignKeys: [], checks: [], checkNames: {}};
 	const lines = new SqlReader(reader.group());
 	const items = [];
 	while (!lines.end) items.push(lines.item());
