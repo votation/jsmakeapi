@@ -85,6 +85,7 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 |---|---|
 | `lib/init_api.php` | shared functions of the APIs: `http_reply`, `sql_prepared`, checks, tokens, quota |
 | `lib/login.php` | login: e-mail and password in exchange for a signed token |
+| `lib/passkey.php` | login without a password, with a passkey: Touch ID, Face ID, Windows Hello, code of the phone |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
 | `lib/upload.php` | receives photos and files, checks them and gives them a name |
@@ -99,8 +100,9 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 |---|---|
 | `MYSQL_HOST`, `MYSQL_LOGIN`, `MYSQL_PASSWD` | connection to MySQL |
 | `JWT_PUBLIC_KEYS` | public key of the tokens, for every API |
-| `JWT_PRIVATE_KEY` | private key, only for `login.php` |
+| `JWT_PRIVATE_KEY` | private key, only for `login.php` and `passkey.php` |
 | `ACCOUNTS_BASE` | database that contains `citizens`, for `login.php` (`club` by default) |
+| `PASSKEY_ORIGINS` | address of the site, for the passkeys: `https://www.example.org`. Several are separated by commas |
 | `SIGNUP_URL` | page that receives the sign-up link, for example `https://www.example.org/signup.html` |
 | `MAIL_FROM` | sender of the sign-up e-mails |
 | `SIGNUP_FIELDS` | other fields of `citizens` to fill in at sign-up, separated by commas (`username` by default) |
@@ -117,6 +119,14 @@ The generated API works with MySQL 8 and with MariaDB (tested with 10.11), which
 To receive files, run `php lib/setup.php files`, let the web server write in this folder, and give both addresses to the page: `const FILES = {upload: 'lib/upload.php', folder: 'files'};`. This needs the PHP modules `gd`, `exif`, `fileinfo` and `zip`. PHP refuses files above 2 MB by default: raise `upload_max_filesize` and `post_max_size`. Only accounts can send files. Each file gets a random name, its content is checked, and photos are written again, which removes the place where they were taken. **Anyone who has the address of a file can open it**: do not store secret documents this way.
 
 Sign-up needs the `signups` table of `example/club.sql`, and PHP must be able to send e-mails with `mail()`. `example/signup.html` shows the page. The link works once, for 24 hours. The answer is the same when the address already has an account: only its owner learns it, by e-mail. Also close direct adding in `citizens` and editing of the address, as in `cfg/site.example.jsonc`.
+
+With a passkey, people log in with their finger, their face or the code of their device. The private key never leaves the device: the database only keeps the public key, and a fake site cannot use it. People first log in with their password, then add a passkey: `showPasskeys('node', 'lib/passkey.php')` shows their keys and the button, `loginWithPasskey('lib/passkey.php', callback)` logs in. The home page and the example pages have both. This needs:
+
+- the tables `passkeys` and `passkey_challenges` of `example/club.sql`. If your database already exists, copy these two `CREATE TABLE` from there;
+- the setting `PASSKEY_ORIGINS`, and the PHP module `openssl`;
+- `https`, or `http://localhost` for a test. An address made of numbers such as `127.0.0.1` does not work.
+
+The keys are tied to the host name of the first address. With `https://example.org,https://www.example.org`, they work on both. If you change the name of the site later, people will have to add their keys again. The password still works: it is the way back in for someone who loses their device.
 
 Without sign-up, `php lib/setup.php account` writes the SQL that adds an account. To make an account an administrator, add a row in `administrators`.
 

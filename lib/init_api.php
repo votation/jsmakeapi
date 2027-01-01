@@ -264,7 +264,7 @@ function readable_fields(array $row, ?array $publics, array $secrets, array $own
 //========================================================================
 // 5. LOGIN TOKENS (JWT) SIGNED WITH ED25519
 //========================================================================
-// A token = header.content.signature. The private key makes it (login.php), the public key checks it (all the APIs).
+// A token = header.content.signature. The private key makes it (login.php, passkey.php), the public key checks it (all the APIs).
 // The content is signed but not encrypted: anyone can read it, put nothing confidential in it.
 // JWT_PUBLIC_KEYS accepts several keys separated by a comma: keep the old one for a few days when changing it.
 function base64url_encode(string $data): string { return rtrim(strtr(base64_encode($data), '+/', '-_'), '='); }
@@ -275,6 +275,19 @@ function jwt_sign(array $payload): string {
 	if (strlen($key) != SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) throw new Exception('JWT_PRIVATE_KEY is missing: see lib/setup.php');
 	$text = base64url_encode(json_encode(array('typ' => 'JWT', 'alg' => 'EdDSA'))).".".base64url_encode(json_encode($payload, JSON_THROW_ON_ERROR));
 	return $text.".".base64url_encode(sodium_crypto_sign_detached($text, $key));
+}
+
+// Log an account in, once its password or its passkey has been checked: answer with a token that lasts one day
+// The administrator rights come from the administrators table, if it exists: one table_xxx field per table
+function open_session(string $uuid, string $username) {
+	global $_CITIZEN, $_JSON;
+	$rights = array();
+	if (mysqli_num_rows(sql_prepared("SHOW TABLES LIKE 'administrators'")))
+		foreach (mysqli_fetch_assoc(sql_prepared("SELECT * FROM `administrators` WHERE `citizen_uuid`=?", $uuid)) ?? array() as $field => $level)
+			if (str_starts_with($field, 'table_') && $level) $rights[$field] = (int)$level;
+	$_CITIZEN = array('uuid' => $uuid);
+	$_JSON['jwt'] = jwt_sign(array('sub' => $uuid, 'username' => $username, 'iat' => time(), 'exp' => time() + 86400, 'roles' => array('administrator' => $rights)));
+	http_reply(200);
 }
 
 // Returns the content of the token, or null if it is false or expired

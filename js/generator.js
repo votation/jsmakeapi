@@ -3,6 +3,9 @@
 // 2. generate() calls write_php.js, write_openapi.js and write_js.js for each table
 // It reads and writes no file: it receives texts and returns texts.
 
+// Tables filled by lib/: no API is written for them
+const HIDDEN_TABLES = ['logs', 'datalogs', 'signups', 'passkeys', 'passkey_challenges'];
+
 function ucfirst(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
 function arrayDiff(values, removed) { return values.filter(value => !removed.includes(value)); }
 
@@ -158,7 +161,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 	const servers = [];
 	for (const base of site.databases)
 	{
-		const found = [...bases.get(base)?.values() ?? []].filter(table => !['logs', 'datalogs', 'signups'].includes(table.name));
+		const found = [...bases.get(base)?.values() ?? []].filter(table => !HIDDEN_TABLES.includes(table.name));
 		if (!found.length) { warnings.push(`No table found for the database ${base}`); continue; }
 		found.sort((a, b) => a.name < b.name ? -1 : 1);
 		servers.push({base, tables: found.map(table => tableContext(base, table))});

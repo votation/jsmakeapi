@@ -1,7 +1,7 @@
 <?php
 // LOG IN: POST email=...&passwd=...  Returns a token, to send back in the Authorization header of each call
 // The accounts are in the citizens table (email, passwd, username, disabled) of the database ACCOUNTS_BASE.
-// The administrator rights come from the administrators table, if it exists: one table_xxx field per table.
+// To log in without a password: passkey.php
 define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
 include_once(__DIR__.'/init_api.php');
 
@@ -12,12 +12,5 @@ try {
 	$right = $citizen ? password_verify($_POST['passwd'], $citizen['passwd']) : !password_hash($_POST['passwd'], PASSWORD_BCRYPT);
 	if (!$right) http_reply(401, 'wrong_email_or_passwd');
 
-	$rights = array();
-	if (mysqli_num_rows(sql_prepared("SHOW TABLES LIKE 'administrators'")))
-		foreach (mysqli_fetch_assoc(sql_prepared("SELECT * FROM `administrators` WHERE `citizen_uuid`=?", $citizen['uuid'])) ?? array() as $field => $level)
-			if (str_starts_with($field, 'table_') && $level) $rights[$field] = (int)$level;
-
-	$_CITIZEN = array('uuid' => $citizen['uuid']);
-	$_JSON['jwt'] = jwt_sign(array('sub' => $citizen['uuid'], 'username' => $citizen['username'], 'iat' => time(), 'exp' => time() + 86400, 'roles' => array('administrator' => $rights)));
-	http_reply(200);
+	open_session($citizen['uuid'], $citizen['username']);
 } catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }

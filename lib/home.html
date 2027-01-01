@@ -40,9 +40,11 @@
 			<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
 			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 			<button>Log in</button>
+			<button type="button" id="passkey" hidden>Log in with a passkey</button>
 			<span id="login_refusal" class="refusal" role="alert"></span>
 		</form>
 		<p id="account" hidden>Logged in: <b id="account_name"></b> <button id="logout">Log out</button></p>
+		<div id="passkeys"></div>
 		<p id="from_disk" hidden><b>This page was opened from your disk.</b> The documentation and the example code work. To send requests, install the APIs first.</p>
 		<details id="install">
 			<summary>Install</summary>
@@ -65,6 +67,7 @@
 	<script>
 	const API_BASE = '{folder}/apiV1';
 	const LOGIN = 'lib/login.php';
+	const PASSKEY = 'lib/passkey.php';
 	const FILES = {upload: 'lib/upload.php', folder: 'files'};
 	</script>
 	<script src="{library}"></script>

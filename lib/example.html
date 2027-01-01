@@ -22,10 +22,12 @@
 		<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
 		<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 		<button>Log in</button>
+		<button type="button" id="passkey" hidden>Log in with a passkey</button>
 	</form>
 	<p id="message" class="refusal" role="alert"></p>
 	<div id="list"></div>
 	<div id="add"></div>
+	<div id="passkeys"></div>
 
 	<script>
 	const API_BASE = '{folder}/apiV1';
@@ -53,6 +55,7 @@
 		const isLogged = Boolean(readToken().sub);
 		byId('login').hidden = isLogged;
 		byId('add').replaceChildren();
+		showPasskeys('passkeys', '../lib/passkey.php', refuse);
 		if (isLogged && {add}) create{key}('add'); // the form, checked before it is sent
 		showRecords();
 	}
@@ -63,6 +66,8 @@
 		event.preventDefault();
 		login('../lib/login.php', event.target.email.value, event.target.passwd.value, showPage, refuse);
 	};
+	byId('passkey').hidden = !hasPasskeys();
+	byId('passkey').onclick = () => loginWithPasskey('../lib/passkey.php', showPage, refuse);
 	addLanguageChoice(byId('languages'), showPage);
 	showPage();
 	</script>

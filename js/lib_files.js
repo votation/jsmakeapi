@@ -58,6 +58,92 @@ function login(uri, email, passwd, callbackSuccess, callbackError) {
 	}, callbackError);
 }
 
+// LOGGING IN WITH A PASSKEY: Touch ID, Face ID, Windows Hello, code of the phone... uri = address of lib/passkey.php
+// The private key never leaves the device. Browsers only accept it on https, or on http://localhost
+const hasPasskeys = () => 'getPublicKey' in (window.AuthenticatorAttestationResponse?.prototype ?? {});
+// The binary values travel as text, in base64url
+const toBase64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const fromBase64url = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), letter => letter.charCodeAt(0));
+const textBytes = text => new TextEncoder().encode(text);
+
+// Why did the browser refuse? It does not say whether the visitor cancelled or has no key
+const passkeyError = error => ({error: {InvalidStateError: 'passkey_already_here', SecurityError: 'passkey_wrong_site'}[error.name] ?? 'passkey_cancelled'});
+
+function loginWithPasskey(uri, callbackSuccess, callbackError = showError) {
+	callApi('POST', uri, {challenge: 'login'}, async answer => {
+		let key;
+		try { key = await navigator.credentials.get({publicKey: {challenge: fromBase64url(answer.challenge), rpId: answer.domain, userVerification: 'required'}}); }
+		catch (error) { return callbackError(passkeyError(error)); }
+		const login = {
+			id: toBase64url(key.rawId),
+			account: toBase64url(key.response.userHandle ?? []),
+			client_data: toBase64url(key.response.clientDataJSON),
+			device_data: toBase64url(key.response.authenticatorData),
+			signature: toBase64url(key.response.signature)
+		};
+		callApi('POST', uri, {login}, answer => {
+			localStorage.setItem('jwt', answer.jwt);
+			callbackSuccess(readToken());
+		}, callbackError);
+	}, callbackError);
+}
+
+// Add a passkey to the account that is logged in
+function addPasskey(uri, callbackSuccess, callbackError = showError) {
+	callApi('POST', uri, {challenge: 'add'}, async answer => {
+		const {sub, username} = readToken();
+		let key;
+		try {
+			key = await navigator.credentials.create({publicKey: {
+				challenge: fromBase64url(answer.challenge),
+				rp: {id: answer.domain, name: answer.domain},
+				user: {id: textBytes(sub), name: username, displayName: username},
+				pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}], // ES256 and RS256: every device knows one of them
+				excludeCredentials: answer.known.map(id => ({type: 'public-key', id: fromBase64url(id)})),
+				authenticatorSelection: {residentKey: 'required', userVerification: 'required'} // the key knows whose it is: no e-mail to write
+			}});
+		}
+		catch (error) { return callbackError(passkeyError(error)); }
+		const passkey = {
+			id: toBase64url(key.rawId),
+			name: toBase64url(textBytes(navigator.userAgentData?.platform || navigator.platform)),
+			client_data: toBase64url(key.response.clientDataJSON),
+			device_data: toBase64url(key.response.getAuthenticatorData()),
+			public_key: toBase64url(key.response.getPublicKey() ?? [])
+		};
+		callApi('POST', uri, {passkey}, callbackSuccess, callbackError);
+	}, callbackError);
+}
+
+// The passkeys of the account, with buttons to add and remove them. Nothing is shown to a visitor, or if the browser has no passkeys
+function showPasskeys(parent, uri, callbackError = showError) {
+	const node = (typeof parent == 'string') ? document.getElementById(parent) : parent;
+	node.replaceChildren();
+	if (!readToken().sub || !hasPasskeys()) return;
+	const box = addNode(node, 'details');
+	addNode(box, 'summary', translate('passkeys'));
+	const list = addNode(box, 'ul');
+	const addButton = (parent, text, action) => Object.assign(addNode(parent, 'button', translate(text)), {type: 'button', onclick: action});
+	const refresh = () => callApi('GET', uri, {}, answer => {
+		list.replaceChildren();
+		for (const {uuid, name, created, used, credential_id} of answer.passkeys)
+		{
+			const line = addNode(list, 'li', \`\${name}, \${created.slice(0, 10)}\${used ? \`. \${translate('passkey_used')} \${used.slice(0, 10)}\` : ''} \`);
+			addButton(line, 'passkey_remove', () => {
+				if (!confirm(translate('passkey_remove_sure'))) return;
+				callApi('DELETE', uri, {passkey: uuid}, () => {
+					// Some browsers can also hide the key from their own list
+					PublicKeyCredential.signalUnknownCredential?.({rpId: answer.domain, credentialId: credential_id}).catch(() => {});
+					refresh();
+				}, callbackError);
+			});
+		}
+	}, callbackError);
+	box.ontoggle = () => { if (box.open) refresh(); }; // the list is only asked for when it is opened
+	addNode(box, 'p', translate('passkey_why'));
+	addButton(box, 'passkey_add', () => addPasskey(uri, refresh, callbackError));
+}
+
 function logout() {
 	localStorage.removeItem('jwt');
 }
@@ -782,10 +868,12 @@ function checkRecord(fields, record) {
 		<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
 		<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 		<button>Log in</button>
+		<button type="button" id="passkey" hidden>Log in with a passkey</button>
 	</form>
 	<p id="message" class="refusal" role="alert"></p>
 	<div id="list"></div>
 	<div id="add"></div>
+	<div id="passkeys"></div>
 
 	<script>
 	const API_BASE = '{folder}/apiV1';
@@ -813,6 +901,7 @@ function checkRecord(fields, record) {
 		const isLogged = Boolean(readToken().sub);
 		byId('login').hidden = isLogged;
 		byId('add').replaceChildren();
+		showPasskeys('passkeys', '../lib/passkey.php', refuse);
 		if (isLogged && {add}) create{key}('add'); // the form, checked before it is sent
 		showRecords();
 	}
@@ -823,6 +912,8 @@ function checkRecord(fields, record) {
 		event.preventDefault();
 		login('../lib/login.php', event.target.email.value, event.target.passwd.value, showPage, refuse);
 	};
+	byId('passkey').hidden = !hasPasskeys();
+	byId('passkey').onclick = () => loginWithPasskey('../lib/passkey.php', showPage, refuse);
 	addLanguageChoice(byId('languages'), showPage);
 	showPage();
 	</script>
@@ -1021,13 +1112,19 @@ function showAccount() {
 	byId('login').hidden = Boolean(sub);
 	byId('account').hidden = !sub;
 	byId('account_name').textContent = username ?? '';
+	showPasskeys('passkeys', PASSKEY);
 }
+const isLogged = () => { byId('login').reset(); showAccount(); if (PAGE.key) showTable(PAGE.key, PAGE.method); };
+const refuseLogin = answer => { byId('login_refusal').textContent = (answer.http_response_code === 0) ? 'No answer: see “Install”.' : translate(answer.error); };
 byId('login').onsubmit = event => {
 	event.preventDefault();
-	const form = event.target;
 	byId('login_refusal').textContent = '';
-	login(LOGIN, form.email.value, form.passwd.value, () => { form.reset(); showAccount(); if (PAGE.key) showTable(PAGE.key, PAGE.method); },
-		answer => { byId('login_refusal').textContent = answer.http_response_code ? translate(answer.error) : 'No answer: see “Install”.'; });
+	login(LOGIN, event.target.email.value, event.target.passwd.value, isLogged, refuseLogin);
+};
+byId('passkey').hidden = !hasPasskeys();
+byId('passkey').onclick = () => {
+	byId('login_refusal').textContent = '';
+	loginWithPasskey(PASSKEY, isLogged, refuseLogin);
 };
 byId('logout').onclick = () => { logout(); showAccount(); if (PAGE.key) showTable(PAGE.key, PAGE.method); };
 
@@ -1039,14 +1136,14 @@ function adminSql() {
 	return \`INSERT INTO \\\`\${rights.server}\\\`.\\\`administrators\\\` (\\\`uuid\\\`, \\\`citizen_uuid\\\`\${names.map(name => \`, \\\`\${name}\\\`\`).join('')})\\nSELECT UUID(), \\\`uuid\\\`\${', 4'.repeat(names.length)} FROM \\\`\${rights.server}\\\`.\\\`citizens\\\` WHERE \\\`email\\\`='you@example.org';\`;
 }
 const accounts = Object.values(TABLES).find(table => table.table == 'citizens');
-byId('settings').textContent = \`SetEnv MYSQL_HOST localhost\\nSetEnv MYSQL_LOGIN ...\\nSetEnv MYSQL_PASSWD ...\\nSetEnv JWT_PUBLIC_KEYS ...\\nSetEnv JWT_PRIVATE_KEY ...\\nSetEnv ACCOUNTS_BASE \${accounts?.server ?? '...'}\`;
+byId('settings').textContent = \`SetEnv MYSQL_HOST localhost\\nSetEnv MYSQL_LOGIN ...\\nSetEnv MYSQL_PASSWD ...\\nSetEnv JWT_PUBLIC_KEYS ...\\nSetEnv JWT_PRIVATE_KEY ...\\nSetEnv ACCOUNTS_BASE \${accounts?.server ?? '...'}\\nSetEnv PASSKEY_ORIGINS \${location.protocol.startsWith('http') ? location.origin : 'https://www.example.org'}\`;
 byId('admin_sql').textContent = adminSql();
 // Opened from the disk, the page shows the documentation and the code, but there is no server to answer
 byId('install').open = location.protocol == 'file:';
 byId('from_disk').hidden = location.protocol != 'file:';
 
 showAccount();
-addLanguageChoice(byId('languages'), () => showTable(PAGE.key, PAGE.method));
+addLanguageChoice(byId('languages'), () => { showAccount(); showTable(PAGE.key, PAGE.method); });
 showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLES)[0]);
 `,
 
@@ -1092,9 +1189,11 @@ showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLE
 			<label>E-mail <input name="email" type="email" autocomplete="username" required></label>
 			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 			<button>Log in</button>
+			<button type="button" id="passkey" hidden>Log in with a passkey</button>
 			<span id="login_refusal" class="refusal" role="alert"></span>
 		</form>
 		<p id="account" hidden>Logged in: <b id="account_name"></b> <button id="logout">Log out</button></p>
+		<div id="passkeys"></div>
 		<p id="from_disk" hidden><b>This page was opened from your disk.</b> The documentation and the example code work. To send requests, install the APIs first.</p>
 		<details id="install">
 			<summary>Install</summary>
@@ -1117,6 +1216,7 @@ showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLE
 	<script>
 	const API_BASE = '{folder}/apiV1';
 	const LOGIN = 'lib/login.php';
+	const PASSKEY = 'lib/passkey.php';
 	const FILES = {upload: 'lib/upload.php', folder: 'files'};
 	</script>
 	<script src="{library}"></script>
@@ -1393,7 +1493,7 @@ function readable_fields(array $row, ?array $publics, array $secrets, array $own
 //========================================================================
 // 5. LOGIN TOKENS (JWT) SIGNED WITH ED25519
 //========================================================================
-// A token = header.content.signature. The private key makes it (login.php), the public key checks it (all the APIs).
+// A token = header.content.signature. The private key makes it (login.php, passkey.php), the public key checks it (all the APIs).
 // The content is signed but not encrypted: anyone can read it, put nothing confidential in it.
 // JWT_PUBLIC_KEYS accepts several keys separated by a comma: keep the old one for a few days when changing it.
 function base64url_encode(string $data): string { return rtrim(strtr(base64_encode($data), '+/', '-_'), '='); }
@@ -1404,6 +1504,19 @@ function jwt_sign(array $payload): string {
 	if (strlen($key) != SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) throw new Exception('JWT_PRIVATE_KEY is missing: see lib/setup.php');
 	$text = base64url_encode(json_encode(array('typ' => 'JWT', 'alg' => 'EdDSA'))).".".base64url_encode(json_encode($payload, JSON_THROW_ON_ERROR));
 	return $text.".".base64url_encode(sodium_crypto_sign_detached($text, $key));
+}
+
+// Log an account in, once its password or its passkey has been checked: answer with a token that lasts one day
+// The administrator rights come from the administrators table, if it exists: one table_xxx field per table
+function open_session(string $uuid, string $username) {
+	global $_CITIZEN, $_JSON;
+	$rights = array();
+	if (mysqli_num_rows(sql_prepared("SHOW TABLES LIKE 'administrators'")))
+		foreach (mysqli_fetch_assoc(sql_prepared("SELECT * FROM \`administrators\` WHERE \`citizen_uuid\`=?", $uuid)) ?? array() as $field => $level)
+			if (str_starts_with($field, 'table_') && $level) $rights[$field] = (int)$level;
+	$_CITIZEN = array('uuid' => $uuid);
+	$_JSON['jwt'] = jwt_sign(array('sub' => $uuid, 'username' => $username, 'iat' => time(), 'exp' => time() + 86400, 'roles' => array('administrator' => $rights)));
+	http_reply(200);
 }
 
 // Returns the content of the token, or null if it is false or expired
@@ -1475,7 +1588,7 @@ check_quota($_CITIZEN['uuid'] ?? '');
 'lib/login.php': `<?php
 // LOG IN: POST email=...&passwd=...  Returns a token, to send back in the Authorization header of each call
 // The accounts are in the citizens table (email, passwd, username, disabled) of the database ACCOUNTS_BASE.
-// The administrator rights come from the administrators table, if it exists: one table_xxx field per table.
+// To log in without a password: passkey.php
 define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
 include_once(__DIR__.'/init_api.php');
 
@@ -1486,14 +1599,7 @@ try {
 	$right = $citizen ? password_verify($_POST['passwd'], $citizen['passwd']) : !password_hash($_POST['passwd'], PASSWORD_BCRYPT);
 	if (!$right) http_reply(401, 'wrong_email_or_passwd');
 
-	$rights = array();
-	if (mysqli_num_rows(sql_prepared("SHOW TABLES LIKE 'administrators'")))
-		foreach (mysqli_fetch_assoc(sql_prepared("SELECT * FROM \`administrators\` WHERE \`citizen_uuid\`=?", $citizen['uuid'])) ?? array() as $field => $level)
-			if (str_starts_with($field, 'table_') && $level) $rights[$field] = (int)$level;
-
-	$_CITIZEN = array('uuid' => $citizen['uuid']);
-	$_JSON['jwt'] = jwt_sign(array('sub' => $citizen['uuid'], 'username' => $citizen['username'], 'iat' => time(), 'exp' => time() + 86400, 'roles' => array('administrator' => $rights)));
-	http_reply(200);
+	open_session($citizen['uuid'], $citizen['username']);
 } catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
 `,
 
@@ -1734,6 +1840,20 @@ try {
 		"wrong_email_or_passwd": "Wrong e-mail or password.",
 		"email_and_passwd_required": "Write your e-mail and your password.",
 		"email_or_token_and_passwd_required": "Write your e-mail, or your password after opening the link.",
+		"passkeys": "Passkeys",
+		"passkey_why": "With a passkey, you log in with your finger, your face or the code of your device, without a password.",
+		"passkey_add": "Add a passkey",
+		"passkey_remove": "Remove",
+		"passkey_remove_sure": "Remove this passkey? It will no longer open your account.",
+		"passkey_used": "Last used:",
+		"passkey_cancelled": "No passkey was used.",
+		"passkey_already_here": "This device already has a passkey for your account.",
+		"passkey_wrong_site": "The passkeys of this site do not work at this address.",
+		"passkeys_not_ready": "Passkeys are not set up on this site yet.",
+		"wrong_passkey": "This passkey does not open any account here.",
+		"invalid_passkey": "This passkey could not be read.",
+		"too_many_passkeys": "You have too many passkeys: remove one first.",
+		"login_too_old": "To protect your account, log out, log in again, then add your passkey.",
 		"invalid_email": "This e-mail address is not valid.",
 		"invalid_or_expired_link": "This link is wrong or too old.",
 		"passwd_too_short": "This password is too short.",
@@ -1855,6 +1975,20 @@ try {
 		"wrong_email_or_passwd": "E-mail ou mot de passe incorrect.",
 		"email_and_passwd_required": "Écrivez votre e-mail et votre mot de passe.",
 		"email_or_token_and_passwd_required": "Écrivez votre e-mail, ou votre mot de passe après avoir ouvert le lien.",
+		"passkeys": "Clés d'accès",
+		"passkey_why": "Avec une clé d'accès, vous vous connectez avec votre doigt, votre visage ou le code de votre appareil, sans mot de passe.",
+		"passkey_add": "Ajouter une clé d'accès",
+		"passkey_remove": "Retirer",
+		"passkey_remove_sure": "Retirer cette clé d'accès ? Elle n'ouvrira plus votre compte.",
+		"passkey_used": "Dernière utilisation :",
+		"passkey_cancelled": "Aucune clé d'accès n'a été utilisée.",
+		"passkey_already_here": "Cet appareil a déjà une clé d'accès pour votre compte.",
+		"passkey_wrong_site": "Les clés d'accès de ce site ne fonctionnent pas à cette adresse.",
+		"passkeys_not_ready": "Les clés d'accès ne sont pas encore réglées sur ce site.",
+		"wrong_passkey": "Cette clé d'accès n'ouvre aucun compte ici.",
+		"invalid_passkey": "Cette clé d'accès est illisible.",
+		"too_many_passkeys": "Vous avez trop de clés d'accès : retirez-en une d'abord.",
+		"login_too_old": "Pour protéger votre compte, déconnectez-vous, reconnectez-vous, puis ajoutez votre clé d'accès.",
 		"invalid_email": "Cette adresse e-mail n'est pas valable.",
 		"invalid_or_expired_link": "Ce lien est incorrect ou trop ancien.",
 		"passwd_too_short": "Ce mot de passe est trop court.",
@@ -1924,6 +2058,149 @@ try {
 		"invalid_json_{table}_{field}": "« {field} » : ce n'est pas du JSON valide."
 	}
 }
+`,
+
+'lib/passkey.php': `<?php
+// LOG IN WITH A PASSKEY (Touch ID, Face ID, Windows Hello, code of the phone, security key), without a password
+// The device makes a pair of keys. The private key never leaves it, this database only keeps the public key: stealing the database gives no access.
+// Each time, the device signs a random text, the challenge. The signature also covers the address of the page, so a fake site cannot use it elsewhere.
+//   1. POST challenge=login            gives a challenge to a visitor
+//      POST login={...}                checks the signature, and returns a token like login.php
+//   2. POST challenge=add              gives a challenge to a logged-in account
+//      POST passkey={...}              adds the key to this account
+//   3. GET                             lists the keys of the account
+//      DELETE passkey=uuid             removes one
+// Setting: PASSKEY_ORIGINS, the address of the site, for example https://www.example.org. Browsers ask for https, except on http://localhost
+// The pages call loginWithPasskey() and showPasskeys(), in common.js. The standard: https://www.w3.org/TR/webauthn-3/
+define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
+include_once(__DIR__.'/init_api.php');
+
+const CHALLENGE_MINUTES = 5; // how long a challenge lasts
+const LOGIN_MINUTES = 10; // to add a key, one must have logged in since less than this: a token stolen later cannot add one
+const PASSKEYS_MAX = 20; // per account
+
+// The address comes from the settings, never from the browser: otherwise a fake site could give its own.
+// The keys are tied to the host name of the first one: they also work on its subdomains, if they are in the list
+$origins = array_filter(array_map(fn($origin) => rtrim(trim($origin), '/'), explode(',', setting('PASSKEY_ORIGINS'))));
+$domain = $origins ? (string)parse_url(reset($origins), PHP_URL_HOST) : '';
+
+// Write a new challenge. $citizen_uuid is empty for a visitor who logs in
+function new_challenge(string $citizen_uuid): string {
+	$challenge = base64url_encode(random_bytes(32));
+	sql_prepared("DELETE FROM \`passkey_challenges\` WHERE \`expires\`<=NOW()");
+	sql_prepared("INSERT INTO \`passkey_challenges\` (\`challenge_hash\`, \`citizen_uuid\`, \`expires\`) VALUES (?, ?, NOW() + INTERVAL ".CHALLENGE_MINUTES." MINUTE)", hash('sha256', $challenge), $citizen_uuid);
+	return $challenge;
+}
+
+// Read what the page sent: JSON where each field is written in base64url
+function read_answer(string $param, array $fields): array {
+	$answer = is_json($_POST[$param]);
+	foreach ($fields as $field) if (!is_string($answer[$field] ?? null)) http_reply(400, 'invalid_passkey');
+	return array_map('base64url_decode', array_intersect_key($answer, array_flip($fields)));
+}
+
+// The checks common to adding a key and logging in. $type = webauthn.create or webauthn.get
+function check_answer(array $answer, string $type, string $citizen_uuid) {
+	global $origins, $domain;
+	$client = json_decode($answer['client_data'], true);
+	// A challenge works only once, even if what follows is refused: an answer that was intercepted cannot be sent again
+	$challenge = is_string($client['challenge'] ?? null) ? $client['challenge'] : '';
+	if (sql_prepared("DELETE FROM \`passkey_challenges\` WHERE \`challenge_hash\`=? AND \`citizen_uuid\`=? AND \`expires\`>NOW()", hash('sha256', $challenge), $citizen_uuid) != 1) http_reply(401, 'wrong_passkey');
+	if ((($client['type'] ?? '') !== $type) || !in_array($client['origin'] ?? '', $origins, true) || !empty($client['crossOrigin'])) http_reply(401, 'wrong_passkey');
+	// What the device says: fingerprint of the site (32 bytes), flags (1), counter (4)
+	$device = $answer['device_data'];
+	if ((strlen($device) < 37) || !hash_equals(hash('sha256', $domain, true), substr($device, 0, 32))) http_reply(401, 'wrong_passkey');
+	// Flag 1: someone touched the device. Flag 4: the device recognized its owner, by finger, face or code
+	if ((ord($device[32]) & 5) != 5) http_reply(401, 'wrong_passkey');
+}
+function sign_count(string $device): int { return unpack('N', $device, 33)[1]; }
+
+// The public key, if it is of a kind that we ask for: ES256 (curve P-256) or RS256 (RSA, 2048 bits or more)
+function read_key(string $key) {
+	$key = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\\n".chunk_split(base64_encode($key), 64)."-----END PUBLIC KEY-----\\n");
+	$details = $key ? openssl_pkey_get_details($key) : array();
+	$right = (($details['ec']['curve_name'] ?? '') === 'prime256v1') || ((($details['type'] ?? -1) === OPENSSL_KEYTYPE_RSA) && ($details['bits'] >= 2048));
+	return $right ? $key : null;
+}
+
+try {
+	if (!$domain) http_reply(400, 'passkeys_not_ready');
+	$_JSON['domain'] = $domain;
+	$citizen_uuid = $_CITIZEN['uuid'] ?? '';
+
+	//========================================================================
+	// 1. LOG IN. No e-mail is asked: the key says whose it is. Every refusal gives the same answer
+	//========================================================================
+	if (http_method('POST', 'challenge') && ($_POST['challenge'] === 'login'))
+	{
+		$_JSON['challenge'] = new_challenge('');
+		http_reply(200);
+	}
+	if (http_method('POST', 'login'))
+	{
+		$answer = read_answer('login', array('id', 'client_data', 'device_data', 'signature', 'account'));
+		check_answer($answer, 'webauthn.get', '');
+		$passkey = mysqli_fetch_assoc(sql_prepared("SELECT p.\`uuid\`, p.\`citizen_uuid\`, p.\`public_key\`, p.\`sign_count\`, c.\`username\` FROM \`passkeys\` p JOIN \`citizens\` c ON c.\`uuid\`=p.\`citizen_uuid\` "
+			."WHERE p.\`credential_hash\`=? AND c.\`disabled\` IS NULL", hash('sha256', $answer['id'])));
+		if (!$passkey || ($passkey['citizen_uuid'] !== $answer['account'])) http_reply(401, 'wrong_passkey');
+		$signed = $answer['device_data'].hash('sha256', $answer['client_data'], true);
+		if (openssl_verify($signed, $answer['signature'], read_key(base64_decode($passkey['public_key'])), OPENSSL_ALGO_SHA256) !== 1) http_reply(401, 'wrong_passkey');
+		// Some devices count their signatures: a count that does not go up shows a copied key. The others always say 0
+		$count = sign_count($answer['device_data']);
+		if (($count || $passkey['sign_count']) && ($count <= $passkey['sign_count'])) http_reply(401, 'wrong_passkey');
+
+		sql_prepared("UPDATE \`passkeys\` SET \`sign_count\`=?, \`used\`=NOW() WHERE \`uuid\`=?", $count, $passkey['uuid']);
+		open_session($passkey['citizen_uuid'], $passkey['username']);
+	}
+
+	//========================================================================
+	// 2. ADD A KEY TO ONE'S ACCOUNT
+	//========================================================================
+	if (!$citizen_uuid) http_reply(401, 'login_required');
+	if (http_method('POST', 'challenge') || http_method('POST', 'passkey'))
+	{
+		if (($payload['iat'] ?? 0) < time() - LOGIN_MINUTES * 60) http_reply(401, 'login_too_old');
+		if (!mysqli_num_rows(sql_prepared("SELECT 1 FROM \`citizens\` WHERE \`uuid\`=? AND \`disabled\` IS NULL", $citizen_uuid))) http_reply(401, 'login_required');
+		$known = array_column(mysqli_fetch_all(sql_prepared("SELECT \`credential_id\` FROM \`passkeys\` WHERE \`citizen_uuid\`=?", $citizen_uuid), MYSQLI_ASSOC), 'credential_id');
+		if (count($known) >= PASSKEYS_MAX) http_reply(400, 'too_many_passkeys');
+	}
+	if (http_method('POST', 'challenge') && ($_POST['challenge'] === 'add'))
+	{
+		$_JSON['challenge'] = new_challenge($citizen_uuid);
+		$_JSON['known'] = $known; // the browser does not make a second key on the same device
+		http_reply(200);
+	}
+	if (http_method('POST', 'passkey'))
+	{
+		$answer = read_answer('passkey', array('id', 'client_data', 'device_data', 'public_key', 'name'));
+		check_answer($answer, 'webauthn.create', $citizen_uuid);
+		// Then comes the new key: model of the device (16 bytes), length of the identifier (2), identifier
+		$device = $answer['device_data'];
+		if (!(ord($device[32]) & 64) || (strlen($device) < 55)) http_reply(400, 'invalid_passkey');
+		$id = substr($device, 55, unpack('n', $device, 53)[1]);
+		if (($id === '') || ($id !== $answer['id']) || !read_key($answer['public_key'])) http_reply(400, 'invalid_passkey');
+
+		sql_prepared("INSERT INTO \`passkeys\` (\`uuid\`, \`citizen_uuid\`, \`name\`, \`credential_id\`, \`credential_hash\`, \`public_key\`, \`sign_count\`, \`created\`) VALUES (UUID(), ?, ?, ?, ?, ?, ?, NOW())",
+			$citizen_uuid, mb_substr(mb_scrub($answer['name']), 0, 60), base64url_encode($id), hash('sha256', $id), base64_encode($answer['public_key']), sign_count($device));
+		http_reply(200);
+	}
+
+	//========================================================================
+	// 3. LIST AND REMOVE ONE'S KEYS
+	//========================================================================
+	if (http_method('DELETE', 'passkey'))
+	{
+		if (!is_uuid($_DELETE['passkey'])) http_reply(400, 'invalid_uuid');
+		if (!sql_prepared("DELETE FROM \`passkeys\` WHERE \`uuid\`=? AND \`citizen_uuid\`=?", $_DELETE['passkey'], $citizen_uuid)) http_reply(404, 'not_found');
+		http_reply(200);
+	}
+	if ($_SERVER['REQUEST_METHOD'] === 'GET')
+	{
+		$_JSON['passkeys'] = mysqli_fetch_all(sql_prepared("SELECT \`uuid\`, \`name\`, \`credential_id\`, \`created\`, \`used\` FROM \`passkeys\` WHERE \`citizen_uuid\`=? ORDER BY \`created\`", $citizen_uuid), MYSQLI_ASSOC);
+		http_reply(200);
+	}
+	http_reply(400, 'unknown_request');
+} catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
 `,
 
 'lib/setup.php': `<?php

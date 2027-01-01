@@ -19,6 +19,9 @@ function readjson(string $filename) { // Read a JSON file, where the lines start
 	return $json;
 }
 
+// Tables filled by lib/: no API is written for them
+const HIDDEN_TABLES = array('logs', 'datalogs', 'signups', 'passkeys', 'passkey_challenges');
+
 // SETTINGS OF THE SITE, explained in cfg/site.example.jsonc. The JavaScript version reads the same file.
 $_SITE = readjson("./cfg/site.jsonc");
 $_DATABASES = $_SITE['databases'];
@@ -399,21 +402,21 @@ if ($mysqli -> connect_errno) echo "<h2 style='color:red;' >".$mysqli -> connect
 $chks = $mysqli->query("SELECT `CONSTRAINT_SCHEMA`, `TABLE_NAME`, `CHECK_CLAUSE` FROM `CHECK_CONSTRAINTS` JOIN `TABLE_CONSTRAINTS` USING (`CONSTRAINT_SCHEMA`, `CONSTRAINT_NAME`) WHERE `CONSTRAINT_TYPE`='CHECK'");
 while ($chk = mysqli_fetch_assoc($chks))
 	if (in_array($chk['CONSTRAINT_SCHEMA'], $_DATABASES))
-		if (!in_array($chk['TABLE_NAME'], array('datalogs', 'logs', 'signups')))
+		if (!in_array($chk['TABLE_NAME'], HIDDEN_TABLES))
 			$INFO_SCHEMA[$chk['CONSTRAINT_SCHEMA']][$chk['TABLE_NAME']]['CONSTRAINTS'][] = $chk['CHECK_CLAUSE'];
 
 // GET ALL THE COMMENTS OF THE TABLES
 $coms = $mysqli->query("SELECT `TABLE_SCHEMA`, `TABLE_NAME`, `TABLE_COMMENT` FROM `TABLES` WHERE `TABLE_COMMENT`>'' AND `TABLE_COMMENT`<>'VIEW' AND `TABLE_SCHEMA`<>'mysql' ORDER BY `TABLES`.`TABLE_SCHEMA`, `TABLES`.`TABLE_NAME` ASC;");
 while ($com = mysqli_fetch_assoc($coms))
 	if (in_array($com['TABLE_SCHEMA'], $_DATABASES))
-		if (!in_array($com['TABLE_NAME'], array('datalogs', 'logs', 'signups')))
+		if (!in_array($com['TABLE_NAME'], HIDDEN_TABLES))
 			$INFO_SCHEMA[$com['TABLE_SCHEMA']][$com['TABLE_NAME']]['COMMENT'] = $com['TABLE_COMMENT'];
 
 // GET ALL THE RELATIONS BETWEEN TABLES
 $keys = $mysqli->query("SELECT `TABLE_SCHEMA`, `TABLE_NAME`, `COLUMN_NAME`, `REFERENCED_TABLE_NAME`, `REFERENCED_COLUMN_NAME` FROM `KEY_COLUMN_USAGE` WHERE `TABLE_SCHEMA`<>'performance_schema' AND `TABLE_SCHEMA`<>'mysql' AND `TABLE_SCHEMA`<>'sys' AND `REFERENCED_TABLE_SCHEMA`IS NOT NULL AND `REFERENCED_TABLE_NAME`IS NOT NULL AND `REFERENCED_COLUMN_NAME`IS NOT NULL");
 while ($key = mysqli_fetch_assoc($keys))
 	if (in_array($key['TABLE_SCHEMA'], $_DATABASES))
-		if (!in_array($key['TABLE_NAME'], array('datalogs', 'logs', 'signups')))
+		if (!in_array($key['TABLE_NAME'], HIDDEN_TABLES))
 			$INFO_SCHEMA[$key['TABLE_SCHEMA']][$key['TABLE_NAME']]['FIELDS'][$key['COLUMN_NAME']]['REFERENCE'] = $key['TABLE_SCHEMA'].".".$key['REFERENCED_TABLE_NAME'].".".$key['REFERENCED_COLUMN_NAME'];
 
 //echo "<h2>INFO_SCHEMA : <span id='_INFO_SCHEMA'></span></h2>";
@@ -453,7 +456,7 @@ foreach ($_DATABASES as $_B)
 	while ($table = mysqli_fetch_row($tables))
 	{
 		$_T = $table[0];
-		if (!in_array($_T, array('datalogs', 'logs', 'signups')))
+		if (!in_array($_T, HIDDEN_TABLES))
 		{
 			//	The types of tables:
 			//	-	READONLY: everyone reads, only the administrators allowed to can write

@@ -18,10 +18,12 @@
 		<label>E-mail <input name="email" type="email" required></label>
 		<label>Password <input name="passwd" type="password" required></label>
 		<button>Log in</button>
+		<button type="button" id="passkey" hidden>Log in with a passkey</button>
 		<a href="signup.html">Create an account</a>
 	</form>
 	<div id="outings"></div>
 	<div id="create"></div>
+	<div id="passkeys"></div>
 
 	<script>const API_BASE = '../{server}.example.org/apiV1';
 	const FILES = {upload: '../lib/upload.php', folder: '../files'}; // where the photos are sent, and read</script>
@@ -38,15 +40,19 @@
 	}
 	// PROPOSE AN OUTING, with an account
 	document.addEventListener('record', event => postclub_outings({outing: event.detail.record}, showOutings, showError));
+	function isLogged() {
+		document.getElementById('login').hidden = true;
+		createclub_outings('create');
+		showPasskeys('passkeys', '../lib/passkey.php');
+		showOutings();
+	}
 	document.getElementById('login').onsubmit = event => {
 		event.preventDefault();
 		const form = event.target;
-		login('../lib/login.php', form.email.value, form.passwd.value, () => {
-			form.hidden = true;
-			createclub_outings('create');
-			showOutings();
-		}, showError);
+		login('../lib/login.php', form.email.value, form.passwd.value, isLogged, showError);
 	};
+	document.getElementById('passkey').hidden = !hasPasskeys();
+	document.getElementById('passkey').onclick = () => loginWithPasskey('../lib/passkey.php', isLogged, showError);
 	showOutings();
 	</script>
 </body>

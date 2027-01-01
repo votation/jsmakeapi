@@ -108,3 +108,29 @@ CREATE TABLE `club`.`signups` (
   UNIQUE KEY (`token_hash`),
   KEY (`email`)
 ) COMMENT '[ADMIN] Pending sign-ups';
+
+-- The passkeys: the device keeps the private key, this table only has the public one. Filled by lib/passkey.php and ignored by the generator
+CREATE TABLE `club`.`passkeys` (
+  `uuid` char(36) NOT NULL COMMENT 'Universal unique identifier',
+  `citizen_uuid` char(36) NOT NULL COMMENT 'Account that it opens',
+  `name` varchar(60) NOT NULL COMMENT 'System where it was added',
+  `credential_id` text NOT NULL COMMENT 'Identifier given by the device, in base64url',
+  `credential_hash` char(64) NOT NULL COMMENT 'SHA-256 fingerprint of this identifier, to find it',
+  `public_key` text NOT NULL COMMENT 'Public key, in base64',
+  `sign_count` bigint NOT NULL COMMENT 'Number of signatures, 0 if the device does not count',
+  `created` datetime NOT NULL COMMENT 'Date of creation',
+  `used` datetime DEFAULT NULL COMMENT 'Last login with it',
+  PRIMARY KEY (`uuid`),
+  UNIQUE KEY (`credential_hash`),
+  KEY (`citizen_uuid`),
+  FOREIGN KEY (`citizen_uuid`) REFERENCES `club`.`citizens` (`uuid`) ON DELETE CASCADE
+) COMMENT '[ADMIN] Public keys of the passkeys';
+
+-- The random texts to sign, for 5 minutes and only once. Filled and emptied by lib/passkey.php
+CREATE TABLE `club`.`passkey_challenges` (
+  `challenge_hash` char(64) NOT NULL COMMENT 'SHA-256 fingerprint of the text',
+  `citizen_uuid` char(36) NOT NULL COMMENT 'Account that adds a key, empty for a login',
+  `expires` datetime NOT NULL COMMENT 'End of validity',
+  PRIMARY KEY (`challenge_hash`),
+  KEY (`expires`)
+) COMMENT '[ADMIN] Texts to sign with a passkey';

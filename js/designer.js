@@ -12,7 +12,6 @@ const designer = {
 };
 
 const STANDARD_FIELDS = ['uuid', 'created', 'created_by', 'updated', 'updated_by']; // present in every table
-const HIDDEN_TABLES = ['logs', 'datalogs', 'signups']; // filled by lib/, ignored by the generator
 
 // WHO CAN DO WHAT: the word between brackets at the start of the table comment
 const TABLE_MODES = {
