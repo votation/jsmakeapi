@@ -12,6 +12,7 @@ const project = {
 	siteFound: false, // was cfg/site.jsonc in the folder?
 	texts: {}, // translations already written, the files of lib/lang/: see translate.js
 	missing: {}, // number of texts to translate in each language, after generating
+	newTitle: false, // has a title just been typed, maybe for the next project?
 	saved: false, // is it in the local storage?
 	edited: false, // has the structure been changed in the editor?
 	files: [] // last result
@@ -41,7 +42,8 @@ function showTab(name) {
 // OPEN FILES: [{name, text}], with a name relative to the project folder
 function openProject(files, title = '') {
 	if (!mayLoseCodes()) return;
-	byId('title').value = title;
+	// Keep a title typed just before opening: it is the name of the new project. The title of the previous project goes away
+	if ((project.bases.size && !project.newTitle) || !byId('title').value.trim()) byId('title').value = title;
 	const find = name => files.find(file => file.name == name)?.text;
 	try
 	{
@@ -132,6 +134,7 @@ function siteRule(name) {
 // KEEP THE PROJECT in the local storage of the browser: it stays on this computer, and it is there again next time
 const STORAGE = 'jsmakeapi';
 function saveProject() {
+	project.newTitle = false;
 	const {extraPaths, codes, texts, siteFound, edited, responses} = project;
 	const saved = {title: byId('title').value, sql: allSql(), site: byId('site').value, extraPaths, codes, texts, changedCodes: [...project.changedCodes], siteFound, edited, responses: responses === DEFAULT_RESPONSES ? null : responses};
 	try { localStorage.setItem(STORAGE, JSON.stringify(saved)); project.saved = true; }
@@ -282,7 +285,8 @@ addEventListener('beforeunload', event => { if ((project.edited || project.chang
 addEventListener('storage', event => {
 	if ((event.key == STORAGE) && event.newValue) alert(T('This project has just been changed in another tab. Reload this tab before going on here, otherwise the work of the other one would be lost.'));
 });
-byId('site').oninput = byId('title').oninput = saveProject;
+byId('site').oninput = saveProject;
+byId('title').oninput = () => { saveProject(); project.newTitle = true; };
 byId('site').onchange = () => drawSiteLanguages();
 byId('forget').onclick = () => {
 	if (!mayLoseCodes() || !confirm(T('Delete the project from this browser? Files you have downloaded are not touched.'))) return;
