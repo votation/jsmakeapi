@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-title-en="jsmakeapi and similar tools" data-title-fr="jsmakeapi et les outils proches">
+<head>
+	<meta charset="utf-8">
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIj48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImdhaSIgY3g9Ii40MiIgY3k9Ii4zOCIgcj0iLjYyIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9Ii42MiIgc3RvcC1jb2xvcj0iI2YxZjhmZiIvPjxzdG9wIG9mZnNldD0iLjg0IiBzdG9wLWNvbG9yPSIjZDVlYWZkIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZDljOWY3Ii8+PC9yYWRpYWxHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InJhaSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzZmYzNmNSIvPjxzdG9wIG9mZnNldD0iLjQiIHN0b3AtY29sb3I9IiNhOTlhZjAiLz48c3RvcCBvZmZzZXQ9Ii43IiBzdG9wLWNvbG9yPSIjZjNhNmNmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNzZkOGMzIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGNpcmNsZSBjeD0iNjAiIGN5PSI2MCIgcj0iNTQiIGZpbGw9InVybCgjZ2FpKSIgc3Ryb2tlPSJ1cmwoI3JhaSkiIHN0cm9rZS13aWR0aD0iOCIvPjxwYXRoIGQ9Ik0xNy44Nzk5OTk5OTk5OTk5OTUgNDguMTIgQTQzLjc0IDQzLjc0IDAgMCAxIDQzLjggMTkuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEzLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDYwIDYwKSBzY2FsZSgyLjcpIiBkPSJNLTQgLTExIEMtMTAgLTExIC02IC0yIC0xMS41IDAgQy02IDIgLTEwIDExIC00IDExIE00IC0xMSBDMTAgLTExIDYgLTIgMTEuNSAwIEM2IDIgMTAgMTEgNCAxMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGY4YTY3IiBzdHJva2Utd2lkdGg9IjQuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==">
+	<title>jsmakeapi and similar tools</title>
+	<meta name="description" content="GetAutomator, GenAPI, JHipster, InfyOm, PHP-CRUD-API, PHPMaker, Directus and jsmakeapi: what each one does, and when to choose another.">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+	<link rel="stylesheet" href="site/landing.css">
+</head>
+<!-- Every text is written twice, in English and in French: landing.css hides the one that is not in the language of the page.
+     A fact about another tool needs a source that says it, or a trial. Change the date when everything has been read again -->
+<body>
+	<header>
+		<a class="name" href="index.html"><img src="logo.svg" alt="" width="44" height="44"> jsmakeapi</a>
+		<nav>
+			<a href="https://github.com/votation/jsmakeapi">GitHub</a>
+			<button data-language="en" lang="en" title="English"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#012169" d="M0 0h60v36H0z"/><path stroke="#fff" stroke-width="7" d="M0 0l60 36M60 0L0 36"/><path stroke="#c8102e" stroke-width="3" d="M0 0l60 36M60 0L0 36"/><path stroke="#fff" stroke-width="11" d="M30 0v36M0 18h60"/><path stroke="#c8102e" stroke-width="7" d="M30 0v36M0 18h60"/></svg><span>English</span></button>
+			<button data-language="fr" lang="fr" title="Français"><svg viewBox="0 0 60 36" aria-hidden="true"><path fill="#fff" d="M0 0h60v36H0z"/><path fill="#0055a4" d="M0 0h20v36H0z"/><path fill="#ef4135" d="M40 0h20v36H40z"/></svg><span>Français</span></button>
+		</nav>
+	</header>
+
+	<main id="top">
+	<section class="intro">
+		<h1 lang="en">jsmakeapi and similar tools</h1>
+		<h1 lang="fr">jsmakeapi et les outils proches</h1>
+		<p class="lead" lang="en">Several tools make an API from a database. They do not aim at the same people, and another one may suit you better.</p>
+		<p class="lead" lang="fr">Plusieurs outils créent une API à partir d’une base de données. Ils ne visent pas les mêmes personnes, et un autre vous conviendra peut-être mieux.</p>
+		<p lang="en">We make jsmakeapi, so we are not neutral. That is why each tool has its link, and why the table says what we tried and what we only read. Checked on 1 January 2027. Something wrong or out of date? <a href="https://github.com/votation/jsmakeapi/issues">Tell us</a>, we will correct it.</p>
+		<p lang="fr">Nous faisons jsmakeapi, nous ne sommes donc pas neutres. C’est pourquoi chaque outil a son lien, et le tableau dit ce que nous avons essayé et ce que nous avons seulement lu. Vérifié le 1er janvier 2027. Une erreur, une information dépassée ? <a href="https://github.com/votation/jsmakeapi/issues">Dites-le-nous</a>, nous corrigerons.</p>
+	</section>
+
+	<section>
+		<h2 lang="en">Which one for you?</h2>
+		<h2 lang="fr">Lequel pour vous ?</h2>
+		<ul class="plain">
+			<li><span lang="en"><b>You work in Java</b>, or you want a large application with its site: JHipster.</span><span lang="fr"><b>Vous travaillez en Java</b>, ou vous voulez une grande application avec son site : JHipster.</span></li>
+			<li><span lang="en"><b>You already have a Laravel project:</b> InfyOm Laravel Generator.</span><span lang="fr"><b>Vous avez déjà un projet Laravel :</b> InfyOm Laravel Generator.</span></li>
+			<li><span lang="en"><b>You want an API at once, without code to maintain</b>, or your database is PostgreSQL, SQL Server or SQLite: PHP-CRUD-API.</span><span lang="fr"><b>Vous voulez une API tout de suite, sans code à entretenir</b>, ou votre base est PostgreSQL, SQL Server ou SQLite : PHP-CRUD-API.</span></li>
+			<li><span lang="en"><b>You need an administration screen first:</b> Directus or PHPMaker.</span><span lang="fr"><b>Il vous faut d’abord un écran d’administration :</b> Directus ou PHPMaker.</span></li>
+			<li><span lang="en"><b>You want another language, from a drawing:</b> GenAPI.</span><span lang="fr"><b>Vous voulez un autre langage, à partir d’un dessin :</b> GenAPI.</span></li>
+			<li><span lang="en"><b>You have MySQL and prefer an application on your computer:</b> GetAutomator.</span><span lang="fr"><b>Vous avez MySQL et préférez une application sur votre ordinateur :</b> GetAutomator.</span></li>
+			<li><span lang="en"><b>You want PHP and JavaScript you can read</b>, for ordinary web hosting, without installing anything or sending your schema: jsmakeapi.</span><span lang="fr"><b>Vous voulez du PHP et du JavaScript que vous pouvez lire</b>, pour un hébergement ordinaire, sans rien installer ni envoyer votre schéma : jsmakeapi.</span></li>
+		</ul>
+	</section>
+
+	<section>
+		<h2 lang="en">Side by side</h2>
+		<h2 lang="fr">Côte à côte</h2>
+		<div class="wide" tabindex="0" role="region" aria-label="Comparison table / Tableau comparatif">
+		<table>
+			<tr><th scope="col"><span lang="en">Tool</span><span lang="fr">Outil</span></th><th scope="col"><span lang="en">Where it runs</span><span lang="fr">Où il tourne</span></th><th scope="col"><span lang="en">Starting point</span><span lang="fr">Point de départ</span></th><th scope="col"><span lang="en">What you get</span><span lang="fr">Ce qu’on obtient</span></th><th scope="col"><span lang="en">Login and rights</span><span lang="fr">Connexion et droits</span></th><th scope="col"><span lang="en">Price and licence</span><span lang="fr">Prix et licence</span></th><th scope="col"><span lang="en">How we know</span><span lang="fr">Comment on le sait</span></th></tr>
+			<tr>
+				<th scope="row"><b>jsmakeapi</b></th>
+				<td><span lang="en">Browser, no account, nothing is sent. Also in PHP</span><span lang="fr">Navigateur, sans compte, rien n’est envoyé. Aussi en PHP</span></td>
+				<td><span lang="en">A drawing of the tables, or <code>.sql</code> files. MySQL and MariaDB</span><span lang="fr">Un dessin des tables, ou des fichiers <code>.sql</code>. MySQL et MariaDB</span></td>
+				<td><span lang="en">PHP without a library, OpenAPI, JavaScript, forms, translations, tests of the rights</span><span lang="fr">PHP sans bibliothèque, OpenAPI, JavaScript, formulaires, traductions, tests des droits</span></td>
+				<td><span lang="en">Signed tokens, passkeys, rights by table, by field and by owner</span><span lang="fr">Jetons signés, clés d’accès, droits par table, par champ et par propriétaire</span></td>
+				<td><span lang="en">Free, MIT</span><span lang="fr">Gratuit, MIT</span></td>
+				<td><span lang="en">Our tool</span><span lang="fr">Notre outil</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://getautomator.com/">GetAutomator</a></th>
+				<td><span lang="en">Application for Windows, Mac and Linux. The schema is read on the computer</span><span lang="fr">Application pour Windows, Mac et Linux. Le schéma est lu sur l’ordinateur</span></td>
+				<td><span lang="en">An existing MySQL database</span><span lang="fr">Une base MySQL existante</span></td>
+				<td><span lang="en">PHP API, OpenAPI, Docker, outlines of tests</span><span lang="fr">API PHP, OpenAPI, Docker, ébauches de tests</span></td>
+				<td><span lang="en">JWT and roles, if the schema has a table of users with a role</span><span lang="fr">JWT et rôles, si le schéma a une table d’utilisateurs avec un rôle</span></td>
+				<td><span lang="en">Paid, one-time purchase</span><span lang="fr">Payant, en un seul achat</span></td>
+				<td><span lang="en">Read</span><span lang="fr">Lu</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://thegenapi.dev">GenAPI</a></th>
+				<td><span lang="en">Browser, <a href="https://dev.to/salamancacm/i-built-a-visual-api-generator-no-code-no-prompts-just-clean-backend-projects-5cka">no account</a></span><span lang="fr">Navigateur, <a href="https://dev.to/salamancacm/i-built-a-visual-api-generator-no-code-no-prompts-just-clean-backend-projects-5cka">sans compte</a></span></td>
+				<td><span lang="en">A drawing of the models. MySQL, PostgreSQL, MongoDB</span><span lang="fr">Un dessin des modèles. MySQL, PostgreSQL, MongoDB</span></td>
+				<td><span lang="en">A project in Laravel, Express, FastAPI, Spring Boot or Quarkus</span><span lang="fr">Un projet Laravel, Express, FastAPI, Spring Boot ou Quarkus</span></td>
+				<td><span lang="en">Not mentioned on the pages we read</span><span lang="fr">Pas évoqué sur les pages lues</span></td>
+				<td><span lang="en">Free</span><span lang="fr">Gratuit</span></td>
+				<td><span lang="en">Read</span><span lang="fr">Lu</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://www.jhipster.tech/creating-an-app/">JHipster</a></th>
+				<td><span lang="en">Command line, or <a href="https://github.com/chrisdns/jhipster-online">online</a></span><span lang="fr">Ligne de commande, ou <a href="https://github.com/chrisdns/jhipster-online">en ligne</a></span></td>
+				<td><span lang="en">A text that describes the entities. Several databases, MySQL and PostgreSQL among them</span><span lang="fr">Un texte qui décrit les entités. Plusieurs bases, dont MySQL et PostgreSQL</span></td>
+				<td><span lang="en">Java application with Spring Boot, a site in Angular, React or Vue, tests, migrations</span><span lang="fr">Application Java avec Spring Boot, site en Angular, React ou Vue, tests, migrations</span></td>
+				<td><span lang="en">JWT, OAuth 2 or session, rights by role</span><span lang="fr">JWT, OAuth 2 ou session, droits par rôle</span></td>
+				<td><span lang="en">Free, Apache 2.0</span><span lang="fr">Gratuit, Apache 2.0</span></td>
+				<td><span lang="en">Project generated with 9.5.0, not started</span><span lang="fr">Projet généré avec la 9.5.0, pas démarré</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://www.infyom.com/open-source/laravelgenerator/docs">InfyOm Laravel Generator</a></th>
+				<td><span lang="en">Command line, in a Laravel project</span><span lang="fr">Ligne de commande, dans un projet Laravel</span></td>
+				<td><span lang="en">An existing table, or a description of the fields</span><span lang="fr">Une table existante, ou la description des champs</span></td>
+				<td><span lang="en">Laravel code, and as options admin pages, Swagger and tests</span><span lang="fr">Code Laravel et, en option, pages d’administration, Swagger et tests</span></td>
+				<td><span lang="en">The API we generated was open: you add login and rights with Laravel</span><span lang="fr">L’API que nous avons générée était ouverte : on ajoute la connexion et les droits avec Laravel</span></td>
+				<td><span lang="en">Free, MIT</span><span lang="fr">Gratuit, MIT</span></td>
+				<td><span lang="en">Tried, 6.0.1</span><span lang="fr">Essayé, 6.0.1</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://github.com/mevdschee/php-crud-api">PHP-CRUD-API</a></th>
+				<td><span lang="en">One PHP file on the server</span><span lang="fr">Un fichier PHP sur le serveur</span></td>
+				<td><span lang="en">An existing database: MySQL, MariaDB, PostgreSQL, SQL Server, SQLite</span><span lang="fr">Une base existante : MySQL, MariaDB, PostgreSQL, SQL Server, SQLite</span></td>
+				<td><span lang="en">An API that answers at once, with OpenAPI. No code for each table</span><span lang="fr">Une API qui répond aussitôt, avec OpenAPI. Pas de code pour chaque table</span></td>
+				<td><span lang="en">Keys, JWT, passwords, rules by table, column and row. To be set up: it starts open</span><span lang="fr">Clés, JWT, mots de passe, règles par table, colonne et ligne. À régler : au départ tout est ouvert</span></td>
+				<td><span lang="en">Free, MIT</span><span lang="fr">Gratuit, MIT</span></td>
+				<td><span lang="en">Tried, 2.16.10</span><span lang="fr">Essayé, 2.16.10</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://phpmaker.dev">PHPMaker</a></th>
+				<td><span lang="en">Software for Windows</span><span lang="fr">Logiciel pour Windows</span></td>
+				<td><span lang="en">An existing database, MySQL and four others</span><span lang="fr">Une base existante, MySQL et quatre autres</span></td>
+				<td><span lang="en">PHP administration site, with a <a href="https://phpmaker.dev/docs/api.html">REST API</a></span><span lang="fr">Site d’administration en PHP, avec une <a href="https://phpmaker.dev/docs/api.html">API REST</a></span></td>
+				<td><span lang="en">JWT, rights by level of user</span><span lang="fr">JWT, droits par niveau d’utilisateur</span></td>
+				<td><span lang="en"><a href="https://phpmaker.dev/purchase.php">US$399.95</a>, perpetual licence</span><span lang="fr"><a href="https://phpmaker.dev/purchase.php">399,95 $</a>, licence perpétuelle</span></td>
+				<td><span lang="en">Read</span><span lang="fr">Lu</span></td>
+			</tr>
+			<tr>
+				<th scope="row"><a href="https://directus.com/pricing">Directus</a></th>
+				<td><span lang="en">A server to install, or an online service</span><span lang="fr">Un serveur à installer, ou un service en ligne</span></td>
+				<td><span lang="en">An existing SQL database</span><span lang="fr">Une base SQL existante</span></td>
+				<td><span lang="en">An API that answers at once, and an administration screen. No code to take away</span><span lang="fr">Une API qui répond aussitôt, et un écran d’administration. Pas de code à emporter</span></td>
+				<td><span lang="en">Roles and detailed rights</span><span lang="fr">Rôles et droits détaillés</span></td>
+				<td><span lang="en">Free under US$5M of revenue and 50 employees, limits or payment above</span><span lang="fr">Gratuit sous 5 M$ de revenus et 50 salariés, limité ou payant au-delà</span></td>
+				<td><span lang="en">Read</span><span lang="fr">Lu</span></td>
+			</tr>
+		</table>
+		</div>
+	</section>
+
+	<section>
+		<h2 lang="en">Where others do better</h2>
+		<h2 lang="fr">Où les autres font mieux</h2>
+		<ul class="plain">
+			<li><span lang="en"><b>Databases.</b> jsmakeapi only knows MySQL and MariaDB. PHP-CRUD-API and PHPMaker accept several others.</span><span lang="fr"><b>Les bases.</b> jsmakeapi ne connaît que MySQL et MariaDB. PHP-CRUD-API et PHPMaker en acceptent plusieurs autres.</span></li>
+			<li><span lang="en"><b>Languages.</b> jsmakeapi writes PHP and JavaScript, on purpose. GenAPI offers Java, Node.js and Python too.</span><span lang="fr"><b>Les langages.</b> jsmakeapi écrit du PHP et du JavaScript, par choix. GenAPI propose aussi Java, Node.js et Python.</span></li>
+			<li><span lang="en"><b>Changes of a database in use.</b> jsmakeapi writes one SQL file to read and run. JHipster prepares migrations that follow one another and keep the history.</span><span lang="fr"><b>L’évolution d’une base en service.</b> jsmakeapi écrit un fichier SQL à relire et à lancer. JHipster prépare des migrations qui se suivent et gardent l’historique.</span></li>
+			<li><span lang="en"><b>Tests.</b> The tests of jsmakeapi check the rights and the values of the API. Those of JHipster also cover the code and the site.</span><span lang="fr"><b>Les tests.</b> Ceux de jsmakeapi vérifient les droits et les valeurs de l’API. Ceux de JHipster couvrent aussi le code et le site.</span></li>
+			<li><span lang="en"><b>Experience.</b> jsmakeapi has just come out. JHipster, PHP-CRUD-API and PHPMaker have been used for years.</span><span lang="fr"><b>Le recul.</b> jsmakeapi vient de sortir. JHipster, PHP-CRUD-API et PHPMaker servent depuis des années.</span></li>
+			<li><span lang="en"><b>Forgotten password.</b> jsmakeapi does not have it yet. JHipster does.</span><span lang="fr"><b>Le mot de passe oublié.</b> jsmakeapi ne l’a pas encore. JHipster l’a.</span></li>
+		</ul>
+	</section>
+
+	<section>
+		<h2 lang="en">What jsmakeapi brings together</h2>
+		<h2 lang="fr">Ce que jsmakeapi réunit</h2>
+		<ul class="plain">
+			<li><span lang="en"><b>Nothing to install and nothing sent.</b> The page works offline, and a line at its top forbids the browser to send anything.</span><span lang="fr"><b>Rien à installer, rien d’envoyé.</b> La page marche hors ligne, et une ligne en haut interdit au navigateur d’envoyer quoi que ce soit.</span></li>
+			<li><span lang="en"><b>Code made to be read.</b> Commented PHP and JavaScript, without a framework or a library.</span><span lang="fr"><b>Un code fait pour être lu.</b> Du PHP et du JavaScript commentés, sans framework ni bibliothèque.</span></li>
+			<li><span lang="en"><b>Several servers on one drawing</b>, with links checked from one to the other.</span><span lang="fr"><b>Plusieurs serveurs sur un même dessin</b>, avec des liens vérifiés de l’un à l’autre.</span></li>
+			<li><span lang="en"><b>The pages as well as the API:</b> forms, checks, photo cropping, international phone numbers, translations.</span><span lang="fr"><b>Les pages en plus de l’API :</b> formulaires, contrôles, recadrage des photos, téléphone international, traductions.</span></li>
+		</ul>
+	</section>
+
+	<section>
+		<h2 lang="en">How we compared</h2>
+		<h2 lang="fr">Comment nous avons comparé</h2>
+		<p lang="en">We used the same example, a club and its outings. With PHP-CRUD-API and InfyOm, we started an API and called it. InfyOm ran on Laravel 10: we had to add <code>doctrine/dbal</code> and declare the <code>ENUM</code> type. With JHipster, we generated the project and read its code. For the others, we read their public pages: <b>they may do more than we say here</b>.</p>
+		<p lang="fr">Nous avons pris le même exemple, un club et ses sorties. Avec PHP-CRUD-API et InfyOm, nous avons démarré une API et nous l’avons appelée. InfyOm tournait sur Laravel 10 : il a fallu ajouter <code>doctrine/dbal</code> et déclarer le type <code>ENUM</code>. Avec JHipster, nous avons généré le projet et lu son code. Pour les autres, nous avons lu leurs pages publiques : <b>ils font peut-être plus que ce que nous disons ici</b>.</p>
+		<p lang="en">The names belong to their owners. None of them has an agreement with jsmakeapi, and no link on this page is paid for.</p>
+		<p lang="fr">Les noms appartiennent à leurs propriétaires. Aucun n’a d’accord avec jsmakeapi, et aucun lien de cette page n’est payé.</p>
+	</section>
+
+	<section class="end">
+		<p class="actions"><a class="main" href="tool.html"><span lang="en">Open the tool</span><span lang="fr">Ouvrir l’outil</span></a></p>
+	</section>
+	</main>
+
+	<footer>
+		<p lang="en">Open source, <a href="https://github.com/votation/jsmakeapi/blob/main/LICENSE">MIT licence</a>. A bug, an idea? <a href="https://github.com/votation/jsmakeapi/issues">Tell us on GitHub</a>.</p>
+		<p lang="fr">Code ouvert, <a href="https://github.com/votation/jsmakeapi/blob/main/LICENSE">licence MIT</a>. Un bug, une idée ? <a href="https://github.com/votation/jsmakeapi/issues">Dites-le sur GitHub</a>.</p>
+	</footer>
+	<script src="site/language.js"></script>
+</body>
+</html>

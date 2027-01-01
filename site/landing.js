@@ -1,27 +1,14 @@
-// THE HOME PAGE: its language, the introduction video and the tutorial
+// THE HOME PAGE: the introduction video and the tutorial. Its language: language.js, loaded after this file
 
 // The tutorial on YouTube: write what follows "watch?v=" in the address of each video. While it is empty, the box stays hidden
 const TUTORIAL = {en: 'RMht0flPE3E', fr: 'kM6CopufcTc'};
-
-const LANGUAGE_CHOICE = 'jsmakeapi_language'; // the same name as in js/language.js: the tool opens in the language chosen here
-const TITLES = {
-	en: 'jsmakeapi: make your multi-server API in a minute',
-	fr: 'jsmakeapi : créez votre API multi-serveurs en une minute'
-};
 
 const introduction = document.querySelector('#intro video');
 const introductionPlay = document.querySelector('#intro .play');
 const tutorial = document.querySelector('#tutorial');
 const tutorialPlay = tutorial.querySelector('.play');
 
-function showLanguage(language) {
-	document.documentElement.lang = language;
-	document.title = TITLES[language];
-	for (const button of document.querySelectorAll('[data-language]'))
-	{
-		button.classList.toggle('current', button.dataset.language == language);
-		button.setAttribute('aria-pressed', button.dataset.language == language);
-	}
+function languageShown(language) {
 	introduction.poster = 'site/intro.jpg';
 	introduction.src = `site/intro-${language}.mp4`;
 	introduction.controls = false;
@@ -52,15 +39,3 @@ tutorialPlay.onclick = () => {
 	tutorialPlay.before(player);
 	tutorial.querySelector('img').hidden = true;
 };
-
-for (const button of document.querySelectorAll('[data-language]'))
-	button.onclick = () => {
-		try { localStorage.setItem(LANGUAGE_CHOICE, button.dataset.language); }
-		catch {} // storage refused by the browser
-		showLanguage(button.dataset.language);
-	};
-
-let chosen;
-try { chosen = localStorage.getItem(LANGUAGE_CHOICE); }
-catch {} // storage refused by the browser
-showLanguage((chosen ?? navigator.language).startsWith('fr') ? 'fr' : 'en');
