@@ -2692,7 +2692,7 @@ function read_directly(string $base, string $table, string $uuid): ?array { retu
 // Delete everything added here, even if the tests stop in the middle. The accounts are new: what they have created comes from these tests
 $added = $bases = array();
 register_shutdown_function(function () {
-	global $added, $bases, $people, $mysql;
+	global $added, $bases, $people, $mysql, $mark;
 	$uuids = array_column($people, 'uuid');
 	if (!$uuids) return;
 	$mysql->query("SET FOREIGN_KEY_CHECKS=0");
@@ -2703,7 +2703,7 @@ register_shutdown_function(function () {
 		foreach (query("SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND COLUMN_NAME IN ('created_by', 'citizen_uuid') AND DATA_TYPE LIKE '%char'", $base) as $column)
 			query("DELETE FROM \`".$base."\`.\`".$column['t']."\` WHERE \`".$column['c']."\` IN (".$marks.")", ...$uuids);
 	}
-	query("DELETE FROM \`citizens\` WHERE \`uuid\` IN (".$marks.")", ...$uuids);
+	query("DELETE FROM \`citizens\` WHERE \`uuid\` IN (".$marks.") OR \`email\` LIKE ?", ...array_merge($uuids, array('%'.$mark.'@example.org'))); // a faulty API may have changed the uuid
 	$mysql->query("SET FOREIGN_KEY_CHECKS=1");
 });
 
