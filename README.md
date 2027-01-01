@@ -229,7 +229,7 @@ The `summary` method is different: the generator writes no content for it, its t
 - `B`: logged-in accounts, for example how many other people share their choices;
 - `C`: administrators of the table, for example what was refused this week.
 
-Until you write them, the API answers `404`. Each block comes with queries made for your table, in comments. They depend on its type and its fields: last publication for a `[PUBLISHED]` table, no group of less than 5 people for a `[PERSONAL]` one, who adds the most for a `[PUBLIC]` one, nothing for visitors in an `[ADMIN]` one. To use one: delete the first line, then the `//` before the one you want. In a page: `summaryclub_outings({}, answer => ...)`.
+Until you write them, the API answers `404`. Each block comes with queries made for your table, in comments. They depend on its type and its fields: last publication for a `[PUBLISHED]` table, no group of less than 5 people when visitors cannot read the records themselves, who adds the most for a `[PUBLIC]` one, nothing for visitors in an `[ADMIN]` one. To use one: delete the first line, then the `//` before the one you want. In a page: `summaryclub_outings({}, answer => ...)`.
 
 In the browser, open a method in the overview (or "Write the code of its methods" in the panel of a table) and write each block there. It is saved at each key pressed, in this browser only. **This is the one part of your project that cannot be generated again**: a red reminder stays at the top of the page until you download the archive. To go on later, or on another computer, unzip the archive and open its folder.
 

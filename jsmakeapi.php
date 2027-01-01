@@ -200,13 +200,19 @@ function sqlvisible(string $_B, string $_T): string {
 
 // THE EXAMPLE GIVEN IN EACH BLOCK OF THE SUMMARY: a refusal, then ready-made queries in comments, chosen from the type and the fields of the table
 function summaryexample(string $_B, string $_T, string $hook): string {
-	global $SQL;
+	global $SQL, $STANDARD_FIELDS, $VISITOR_TABLES;
 	$type = $SQL[$_B][$_T]['MODE'];
 	$visible = sqlvisible($_B, $_T);
 	$where = fn(...$conditions) => array_filter($conditions) ? " WHERE ".implode(" AND ", array_filter($conditions)) : "";
 	$number = fn($title, $name, $sql, $values = '') => "	// ".$title."\n	//\$_JSON['".$name."'] = mysqli_fetch_row(sql_prepared(\"".$sql."\"".$values."))[0];\n";
 	$list = fn($title, $name, $sql, $values = '') => "	// ".$title."\n	//\$_JSON['".$name."'] = mysqli_fetch_all(sql_prepared(\"".$sql."\"".$values."), MYSQLI_ASSOC);\n";
 	$me = ", \$_CITIZEN['uuid']";
+	$has = fn($name) => !empty($STANDARD_FIELDS[$_B][$_T][$name]); // created, updated... an old table may not have them
+	// Records of people that the reader cannot read one by one: a group of one or two would say who they are
+	$is_private = fn($table) => ($SQL[$_B][$table]['MODE'] == 'PERSONAL')
+		|| (isset($SQL[$_B][$table]['MY']) && !in_array($SQL[$_B][$table]['MODE'], array('PUBLIC', 'PUBLISHED')) && !isset($VISITOR_TABLES[$_B][$table]));
+	$note = " Groups of less than 5 are left out: people would be recognized";
+	$at_least_5 = " HAVING COUNT(*) >= 5";
 
 	// A field with a list of choices, a field that points to another table, the field that says whose record it is
 	$fields = array_filter($SQL[$_B][$_T]['FIELDS'], fn($info) => !isset($info['SECRET']));
@@ -231,21 +237,20 @@ function summaryexample(string $_B, string $_T, string $hook): string {
 		$code .= "	// Sent to VISITORS without an account: only what everyone may know. What you put in \$_JSON is sent\n";
 		if ($type == 'ADMIN') return $code."	// This table is reserved for administrators: keep this refusal, unless you have a good reason";
 		$code .= $number("How many records?", 'number', "SELECT COUNT(*) FROM `".$_T."`".$where($visible));
-		// A group of one or two people would say who they are
-		if ($choice) $code .= $list("How many for each ".$choice."?".(($type == 'PERSONAL') ? " Groups of less than 5 people are left out: they would be recognized" : ""), 'by_'.$choice,
-			"SELECT `".$choice."`, COUNT(*) AS `number` FROM `".$_T."`".$where($visible)." GROUP BY `".$choice."`".(($type == 'PERSONAL') ? " HAVING COUNT(*) >= 5" : ""));
+		if ($choice) $code .= $list("How many for each ".$choice."?".($is_private($_T) ? $note : ""), 'by_'.$choice,
+			"SELECT `".$choice."`, COUNT(*) AS `number` FROM `".$_T."`".$where($visible)." GROUP BY `".$choice."`".($is_private($_T) ? $at_least_5 : ""));
 		if ($type == 'PUBLISHED') $code .= $number("When was the last one published?", 'last', "SELECT MAX(`published`) FROM `".$_T."`");
-		if ($type == 'READONLY') $code .= $number("When did this table change for the last time?", 'last', "SELECT MAX(COALESCE(`updated`, `created`)) FROM `".$_T."`".$where($visible));
+		if (($type == 'READONLY') && $has('created') && $has('updated')) $code .= $number("When did this table change for the last time?", 'last', "SELECT MAX(COALESCE(`updated`, `created`)) FROM `".$_T."`".$where($visible));
 		// Not for the accounts: it would show what each one does
-		if ($user && ($_T != 'citizens')) $code .= $list("How many ".$user." for each record?", $user, "SELECT `".$user_link."`, COUNT(*) AS `number` FROM `".$user."`".$where($user_visible)." GROUP BY `".$user_link."`");
+		if ($user && ($_T != 'citizens')) $code .= $list("How many ".$user." for each record?".($is_private($user) ? $note : ""), $user, "SELECT `".$user_link."`, COUNT(*) AS `number` FROM `".$user."`".$where($user_visible)." GROUP BY `".$user_link."`".($is_private($user) ? $at_least_5 : ""));
 	}
 	if ($hook == 'B')
 	{
 		$code .= "	// Sent to LOGGED-IN ACCOUNTS: \$_CITIZEN['uuid'] is the one who asks. What you put in \$_JSON is sent\n";
 		if ($mine) $code .= $number("How many are mine?", 'mine', "SELECT COUNT(*) FROM `".$_T."` WHERE `".$mine."`=?", $me);
 		if ($type == 'ADMIN') return $code."	// This table is reserved for administrators: keep this refusal, unless you have a good reason";
-		if ($mine && $link) $code .= $number("How many other accounts have the same ".$link." as me?", 'like_me',
-			"SELECT COUNT(DISTINCT other.`".$mine."`) FROM `".$_T."` me JOIN `".$_T."` other ON other.`".$link."`=me.`".$link."` WHERE me.`".$mine."`=? AND other.`".$mine."`<>me.`".$mine."`".($visible ? " AND other.".$visible : ""), $me);
+		if ($mine && $link) $code .= $number("How many other accounts have the same ".$link." as me?".(($type == 'PERSONAL') ? " Nothing if there are less than 5" : ""), 'like_me',
+			"SELECT ".(($type == 'PERSONAL') ? "IF(COUNT(DISTINCT other.`".$mine."`) >= 5, COUNT(DISTINCT other.`".$mine."`), NULL)" : "COUNT(DISTINCT other.`".$mine."`)")." FROM `".$_T."` me JOIN `".$_T."` other ON other.`".$link."`=me.`".$link."` WHERE me.`".$mine."`=? AND other.`".$mine."`<>me.`".$mine."`".($visible ? " AND other.".$visible : ""), $me);
 		if ($user_mine && ($_T == 'citizens')) $code .= $number("How many ".$user." are mine?", $user, "SELECT COUNT(*) FROM `".$user."` WHERE `".$user_link."`=?", $me);
 		else if ($user_mine)
 		{
@@ -253,15 +258,15 @@ function summaryexample(string $_B, string $_T, string $hook): string {
 			$code .= $list("How many other accounts chose the same records as me?", 'same_choices',
 				"SELECT me.`".$user_link."`, COUNT(DISTINCT other.`".$user_mine."`) AS `number` FROM `".$user."` me JOIN `".$user."` other ON other.`".$user_link."`=me.`".$user_link."` WHERE me.`".$user_mine."`=? AND other.`".$user_mine."`<>me.`".$user_mine."`".($user_visible ? " AND other.".$user_visible : "")." GROUP BY me.`".$user_link."`", $me);
 		}
-		$code .= $number("How many new ones in the last 30 days?", 'new', "SELECT COUNT(*) FROM `".$_T."`".$where($visible, "`created` > NOW() - INTERVAL 30 DAY"));
+		if ($has('created')) $code .= $number("How many new ones in the last 30 days?", 'new', "SELECT COUNT(*) FROM `".$_T."`".$where($visible, "`created` > NOW() - INTERVAL 30 DAY"));
 	}
 	if ($hook == 'C')
 	{
 		$code .= "	// Sent to the ADMINISTRATORS of this table: what has to be watched. What you put in \$_JSON is sent\n";
-		$code .= $list("How many new ones on each of the last 30 days?", 'new_by_day', "SELECT DATE(`created`) AS `day`, COUNT(*) AS `number` FROM `".$_T."` WHERE `created` > NOW() - INTERVAL 30 DAY GROUP BY DATE(`created`) ORDER BY DATE(`created`)");
+		if ($has('created')) $code .= $list("How many new ones on each of the last 30 days?", 'new_by_day', "SELECT DATE(`created`) AS `day`, COUNT(*) AS `number` FROM `".$_T."` WHERE `created` > NOW() - INTERVAL 30 DAY GROUP BY DATE(`created`) ORDER BY DATE(`created`)");
 		if ($visible) $code .= $number(($_T == 'citizens') ? "How many paused accounts?" : "How many are not online yet?", 'hidden', "SELECT COUNT(*) FROM `".$_T."` WHERE NOT (".$visible.")");
-		if ($type == 'PUBLIC') $code .= $list("Who added the most in the last 24 hours? Everyone can add here: watch for abuse", 'most_active', "SELECT `created_by`, COUNT(*) AS `number` FROM `".$_T."` WHERE `created` > NOW() - INTERVAL 1 DAY GROUP BY `created_by` ORDER BY `number` DESC LIMIT 10");
-		if ($type == 'NODELETE') $code .= $number("How many are more than one year old? Nobody can delete them, so this table only grows", 'old', "SELECT COUNT(*) FROM `".$_T."` WHERE `created` < NOW() - INTERVAL 1 YEAR");
+		if (($type == 'PUBLIC') && $has('created') && $has('created_by')) $code .= $list("Who added the most in the last 24 hours? Everyone can add here: watch for abuse", 'most_active', "SELECT `created_by`, COUNT(*) AS `number` FROM `".$_T."` WHERE `created` > NOW() - INTERVAL 1 DAY GROUP BY `created_by` ORDER BY `number` DESC LIMIT 10");
+		if (($type == 'NODELETE') && $has('created')) $code .= $number("How many are more than one year old? Nobody can delete them, so this table only grows", 'old', "SELECT COUNT(*) FROM `".$_T."` WHERE `created` < NOW() - INTERVAL 1 YEAR");
 		if ($user) $code .= $number("How many have no ".$user."?", 'unused', "SELECT COUNT(*) FROM `".$_T."` WHERE NOT EXISTS (SELECT 1 FROM `".$user."` WHERE `".$user."`.`".$user_link."`=`".$_T."`.`uuid`)");
 		$code .= $list("What has been refused in the last 7 days?", 'refusals', "SELECT `error`, COUNT(*) AS `number` FROM `logs` WHERE `http_code`>=400 AND `api_action` REGEXP '/(".substr($_T, 0, -1)."|".$_T.")(/|$)' AND `created` > NOW() - INTERVAL 7 DAY GROUP BY `error` ORDER BY `number` DESC");
 	}
@@ -564,7 +569,7 @@ foreach ($_DATABASES as $_B)
 
 			$columns = $mysqli->query("SHOW FULL COLUMNS FROM `".$_T."`");
 			while ($column=mysqli_fetch_assoc($columns))
-			if (in_array($column['Field'], array('created', 'updated', 'created_by', 'updated_by')))
+			if ($STANDARD_FIELDS[$_B][$_T][$column['Field']] = in_array($column['Field'], array('created', 'updated', 'created_by', 'updated_by')))
 			{
 				// Filled by the API, but they can be secret, and the dates can be public
 				if (preg_match('/^\[[A-Z|]*SECRET/', $column['Comment'])) $SQL[$_B][$_T]['SECRETS'][] = $column['Field'];

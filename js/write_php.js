@@ -458,6 +458,10 @@ function summaryExample(t, hook, sisters) {
 	const number = (title, name, sql, values = '') => `\t// ${title}\n\t//$_JSON['${name}'] = mysqli_fetch_row(sql_prepared("${sql}"${values}))[0];\n`;
 	const list = (title, name, sql, values = '') => `\t// ${title}\n\t//$_JSON['${name}'] = mysqli_fetch_all(sql_prepared("${sql}"${values}), MYSQLI_ASSOC);\n`;
 	const me = ", $_CITIZEN['uuid']";
+	// Records of people that the reader cannot read one by one: a group of one or two would say who they are
+	const isPrivate = ({schema, readableByVisitor}) => (schema.MODE == 'PERSONAL') || (schema.MY && !readableByVisitor);
+	const note = ' Groups of less than 5 are left out: people would be recognized';
+	const atLeast5 = ' HAVING COUNT(*) >= 5';
 
 	// A field with a list of choices, a field that points to another table, the field that says whose record it is
 	const fields = Object.entries(schema.FIELDS).filter(([, info]) => !info.SECRET);
@@ -476,21 +480,20 @@ function summaryExample(t, hook, sisters) {
 		code += '\t// Sent to VISITORS without an account: only what everyone may know. What you put in $_JSON is sent\n';
 		if (type == 'ADMIN') return `${code}\t// This table is reserved for administrators: keep this refusal, unless you have a good reason`;
 		code += number('How many records?', 'number', `SELECT COUNT(*) FROM \`${table}\`${where(visible)}`);
-		// A group of one or two people would say who they are
-		if (choice) code += list(`How many for each ${choice}?${(type == 'PERSONAL') ? ' Groups of less than 5 people are left out: they would be recognized' : ''}`, `by_${choice}`,
-			`SELECT \`${choice}\`, COUNT(*) AS \`number\` FROM \`${table}\`${where(visible)} GROUP BY \`${choice}\`${(type == 'PERSONAL') ? ' HAVING COUNT(*) >= 5' : ''}`);
+		if (choice) code += list(`How many for each ${choice}?${isPrivate(t) ? note : ''}`, `by_${choice}`,
+			`SELECT \`${choice}\`, COUNT(*) AS \`number\` FROM \`${table}\`${where(visible)} GROUP BY \`${choice}\`${isPrivate(t) ? atLeast5 : ''}`);
 		if (type == 'PUBLISHED') code += number('When was the last one published?', 'last', `SELECT MAX(\`published\`) FROM \`${table}\``);
-		if (type == 'READONLY') code += number('When did this table change for the last time?', 'last', `SELECT MAX(COALESCE(\`updated\`, \`created\`)) FROM \`${table}\`${where(visible)}`);
+		if ((type == 'READONLY') && t.has('created') && t.has('updated')) code += number('When did this table change for the last time?', 'last', `SELECT MAX(COALESCE(\`updated\`, \`created\`)) FROM \`${table}\`${where(visible)}`);
 		// Not for the accounts: it would show what each one does
-		if (user && (table != 'citizens')) code += list(`How many ${user.table} for each record?`, user.table, `SELECT \`${userLink}\`, COUNT(*) AS \`number\` FROM \`${user.table}\`${where(sqlVisible(user))} GROUP BY \`${userLink}\``);
+		if (user && (table != 'citizens')) code += list(`How many ${user.table} for each record?${isPrivate(user) ? note : ''}`, user.table, `SELECT \`${userLink}\`, COUNT(*) AS \`number\` FROM \`${user.table}\`${where(sqlVisible(user))} GROUP BY \`${userLink}\`${isPrivate(user) ? atLeast5 : ''}`);
 	}
 	if (hook == 'B')
 	{
 		code += "\t// Sent to LOGGED-IN ACCOUNTS: $_CITIZEN['uuid'] is the one who asks. What you put in $_JSON is sent\n";
 		if (mine) code += number('How many are mine?', 'mine', `SELECT COUNT(*) FROM \`${table}\` WHERE \`${mine}\`=?`, me);
 		if (type == 'ADMIN') return `${code}\t// This table is reserved for administrators: keep this refusal, unless you have a good reason`;
-		if (mine && link) code += number(`How many other accounts have the same ${link} as me?`, 'like_me',
-			`SELECT COUNT(DISTINCT other.\`${mine}\`) FROM \`${table}\` me JOIN \`${table}\` other ON other.\`${link}\`=me.\`${link}\` WHERE me.\`${mine}\`=? AND other.\`${mine}\`<>me.\`${mine}\`${visible ? ` AND other.${visible}` : ''}`, me);
+		if (mine && link) code += number(`How many other accounts have the same ${link} as me?${(type == 'PERSONAL') ? ' Nothing if there are less than 5' : ''}`, 'like_me',
+			`SELECT ${(type == 'PERSONAL') ? `IF(COUNT(DISTINCT other.\`${mine}\`) >= 5, COUNT(DISTINCT other.\`${mine}\`), NULL)` : `COUNT(DISTINCT other.\`${mine}\`)`} FROM \`${table}\` me JOIN \`${table}\` other ON other.\`${link}\`=me.\`${link}\` WHERE me.\`${mine}\`=? AND other.\`${mine}\`<>me.\`${mine}\`${visible ? ` AND other.${visible}` : ''}`, me);
 		if (userMine && (table == 'citizens')) code += number(`How many ${user.table} are mine?`, user.table, `SELECT COUNT(*) FROM \`${user.table}\` WHERE \`${userLink}\`=?`, me);
 		else if (userMine)
 		{
@@ -498,15 +501,15 @@ function summaryExample(t, hook, sisters) {
 			code += list('How many other accounts chose the same records as me?', 'same_choices',
 				`SELECT me.\`${userLink}\`, COUNT(DISTINCT other.\`${userMine}\`) AS \`number\` FROM \`${user.table}\` me JOIN \`${user.table}\` other ON other.\`${userLink}\`=me.\`${userLink}\` WHERE me.\`${userMine}\`=? AND other.\`${userMine}\`<>me.\`${userMine}\`${sqlVisible(user) ? ` AND other.${sqlVisible(user)}` : ''} GROUP BY me.\`${userLink}\``, me);
 		}
-		code += number('How many new ones in the last 30 days?', 'new', `SELECT COUNT(*) FROM \`${table}\`${where(visible, '`created` > NOW() - INTERVAL 30 DAY')}`);
+		if (t.has('created')) code += number('How many new ones in the last 30 days?', 'new', `SELECT COUNT(*) FROM \`${table}\`${where(visible, '`created` > NOW() - INTERVAL 30 DAY')}`);
 	}
 	if (hook == 'C')
 	{
 		code += '\t// Sent to the ADMINISTRATORS of this table: what has to be watched. What you put in $_JSON is sent\n';
-		code += list('How many new ones on each of the last 30 days?', 'new_by_day', `SELECT DATE(\`created\`) AS \`day\`, COUNT(*) AS \`number\` FROM \`${table}\` WHERE \`created\` > NOW() - INTERVAL 30 DAY GROUP BY DATE(\`created\`) ORDER BY DATE(\`created\`)`);
+		if (t.has('created')) code += list('How many new ones on each of the last 30 days?', 'new_by_day', `SELECT DATE(\`created\`) AS \`day\`, COUNT(*) AS \`number\` FROM \`${table}\` WHERE \`created\` > NOW() - INTERVAL 30 DAY GROUP BY DATE(\`created\`) ORDER BY DATE(\`created\`)`);
 		if (visible) code += number((table == 'citizens') ? 'How many paused accounts?' : 'How many are not online yet?', 'hidden', `SELECT COUNT(*) FROM \`${table}\` WHERE NOT (${visible})`);
-		if (type == 'PUBLIC') code += list('Who added the most in the last 24 hours? Everyone can add here: watch for abuse', 'most_active', `SELECT \`created_by\`, COUNT(*) AS \`number\` FROM \`${table}\` WHERE \`created\` > NOW() - INTERVAL 1 DAY GROUP BY \`created_by\` ORDER BY \`number\` DESC LIMIT 10`);
-		if (type == 'NODELETE') code += number('How many are more than one year old? Nobody can delete them, so this table only grows', 'old', `SELECT COUNT(*) FROM \`${table}\` WHERE \`created\` < NOW() - INTERVAL 1 YEAR`);
+		if ((type == 'PUBLIC') && t.has('created') && t.has('created_by')) code += list('Who added the most in the last 24 hours? Everyone can add here: watch for abuse', 'most_active', `SELECT \`created_by\`, COUNT(*) AS \`number\` FROM \`${table}\` WHERE \`created\` > NOW() - INTERVAL 1 DAY GROUP BY \`created_by\` ORDER BY \`number\` DESC LIMIT 10`);
+		if ((type == 'NODELETE') && t.has('created')) code += number('How many are more than one year old? Nobody can delete them, so this table only grows', 'old', `SELECT COUNT(*) FROM \`${table}\` WHERE \`created\` < NOW() - INTERVAL 1 YEAR`);
 		if (user) code += number(`How many have no ${user.table}?`, 'unused', `SELECT COUNT(*) FROM \`${table}\` WHERE NOT EXISTS (SELECT 1 FROM \`${user.table}\` WHERE \`${user.table}\`.\`${userLink}\`=\`${table}\`.\`uuid\`)`);
 		code += list('What has been refused in the last 7 days?', 'refusals', `SELECT \`error\`, COUNT(*) AS \`number\` FROM \`logs\` WHERE \`http_code\`>=400 AND \`api_action\` REGEXP '/(${one}|${table})(/|$)' AND \`created\` > NOW() - INTERVAL 7 DAY GROUP BY \`error\` ORDER BY \`number\` DESC`);
 	}

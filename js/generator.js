@@ -181,6 +181,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 		return {
 			base, table, one, tableUp: table.toUpperCase(), oneUp: one.toUpperCase(), schema, suggestions, rule, codes,
 			comment: schema.COMMENT.replace(/\s+/g, ' ').trim(),
+			has: name => sqlTable.columns.has(name), // created, updated... an old table may not have them
 			customs: {}, // fragments found, filled by customCode()
 			hasMy: !!schema.MY || !!rule('members'), // can one ask for "my records"?
 			disabled: rule('disabled_methods') ?? [],
