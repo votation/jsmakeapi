@@ -87,6 +87,7 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `lib/login.php` | login: e-mail and password in exchange for a signed token |
 | `lib/passkey.php` | login without a password, with a passkey: Touch ID, Face ID, Windows Hello, code of the phone |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
+| `lib/crop.js` | crop and reduce a photo in the page, before sending it. `lib/common.js` loads it when a field needs it. It also works alone: `cropPhoto(element, file, {width: 600, height: 600})` gives the new file |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
 | `lib/upload.php` | receives photos and files, checks them and gives them a name |
 | `lib/lang/` | the texts of the pages, one file per language |
@@ -108,6 +109,7 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `SIGNUP_FIELDS` | other fields of `citizens` to fill in at sign-up, separated by commas (`username` by default) |
 | `UPLOAD_DIR` | folder of the files received (`files`, next to `lib/`, by default) |
 | `UPLOAD_MAX_MB`, `UPLOADS_PER_DAY` | size of a file (10 by default), number of files per account and per day (50 by default) |
+| `UPLOAD_PHOTO_SIDE` | longest side of the photos kept, in pixels (2400 by default). Larger ones are reduced. `0` keeps them as they are |
 | `UPLOAD_EXTENSIONS` | extensions accepted on this site, separated by commas. By default all those `upload.php` can check |
 | `API_ORIGINS` | pages allowed from another host name, separated by commas |
 | `API_ENV` | `test` to see the details of errors. Never online |
@@ -158,6 +160,7 @@ Rights are set in the SQL comments, between square brackets.
 | `[MONEY]` | an amount. Its currency is in the field of the same name followed by `_currency`, marked `[CURRENCY]`: `price` and `price_currency` |
 | `[CODE_HTML]`, `[CODE_JSON]`, `[CODE_CSS]`... | code, always shown as text and never run |
 | `[FILE]` | the name of a file received by `lib/upload.php` |
+| `[FILE\|SIZE_600x600]` | a photo of this width and height, in pixels. The form shows a frame of this shape: people move and zoom their photo, and the page reduces it before sending it |
 
 In the editor, choose what the field holds (an e-mail address, a phone number, an amount, a photo...): the MySQL type, the `CHECK` and these words are filled in for you. For a text in several languages, it also shows how many letters fit in each one.
 

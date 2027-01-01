@@ -628,13 +628,26 @@ function addPhoneInput(label, value) {
 	return input;
 }
 
-// A FILE: sent as soon as it is chosen, to lib/upload.php, which gives it a name. The record only holds this name
+// lib/crop.js, next to this file, is only loaded when a photo has to be cropped
+const LIBRARY_FOLDER = (document.currentScript?.src ?? '').replace(/[^/]*$/, '');
+function loadCrop() {
+	if (typeof cropPhoto != 'undefined') return Promise.resolve();
+	return new Promise((resolve, reject) => {
+		const script = addNode(document.head, 'script');
+		Object.assign(script, {src: LIBRARY_FOLDER + 'crop.js', onload: resolve, onerror: () => reject(new Error('crop.js not found'))});
+	});
+}
+
+// A FILE: sent as soon as it is chosen, to lib/upload.php, which gives it a name. The record only holds this name.
+// With the word SIZE_600x600, the person first places the photo in a frame of this shape, and the page reduces it
 function addFileInput(label, info, value) {
 	const extensions = info.PATTERN?.match(/\\(([\\w|]+)\\)\\$$/)?.[1].split('|') ?? [];
 	const chooser = addNode(label, 'input');
 	chooser.type = 'file';
 	chooser.accept = extensions.map(name => '.' + name).concat(extensions.includes('jpg') ? '.jpeg' : []).join(',');
+	const size = Object.keys(info).find(word => word.startsWith('SIZE_'))?.match(/\\d+/g).map(Number);
 	const shown = addNode(label, 'span');
+	const frame = addNode(label, 'span');
 	const hidden = addHidden(label, value);
 	// refusal: why the record cannot be sent for now, read by checkInput()
 	const update = (name, refusal = '') => {
@@ -650,13 +663,31 @@ function addFileInput(label, info, value) {
 		hidden.onchange?.();
 	};
 	let last = 0; // only the last file chosen counts
-	chooser.onchange = () => {
-		const file = chooser.files[0];
+	const extensionOf = file => file.name.split('.').pop().toLowerCase().replace('jpeg', 'jpg');
+	const isRefused = file => extensions.length && !extensions.includes(extensionOf(file));
+	const crop = async file => {
+		await loadCrop();
+		const [width, height] = size;
+		const type = 'image/' + extensionOf(file).replace('jpg', 'jpeg'); // a PNG stays a PNG, with its transparency
+		const texts = Object.fromEntries(['help', 'zoom', 'save', 'cancel'].map(name => [name, translate('crop_' + name)]));
+		return cropPhoto(frame, file, {width, height, type, texts});
+	};
+	chooser.onchange = async () => {
+		let file = chooser.files[0];
 		if (!file) return;
 		chooser.value = ''; // so that the same file can be chosen again
-		const extension = file.name.split('.').pop().toLowerCase().replace('jpeg', 'jpg');
-		if (extensions.length && !extensions.includes(extension)) return update(hidden.value, checkMessage('extension', extensions.join(', ')));
 		const current = ++last;
+		frame.replaceChildren();
+		if (isRefused(file)) return update(hidden.value, checkMessage('extension', extensions.join(', ')));
+		if (size && /^(jpg|png|webp)$/.test(extensionOf(file)))
+		{
+			update(hidden.value, checkMessage('crop'));
+			try { file = await crop(file); }
+			catch (error) { return update(hidden.value, translate(error.message)); }
+			if (current != last) return; // another file has been chosen in the meantime
+			if (!file) return update(hidden.value); // cancelled
+			if (isRefused(file)) return update(hidden.value, checkMessage('extension', extensions.join(', '))); // a browser that cannot write this format
+		}
 		const data = new FormData();
 		data.set('file', file);
 		update(hidden.value, checkMessage('sending'));
@@ -841,6 +872,144 @@ function checkRecord(fields, record) {
 		if (refusal) refusals[field] = refusal;
 	}
 	return refusals;
+}
+`,
+
+'lib/crop.js': `//========================================================================
+// CROP AND REDUCE A PHOTO IN THE PAGE, BEFORE SENDING IT (fr : recadrer et réduire une photo avant l'envoi)
+//========================================================================
+// This file is the same in the projects that use it. No library, no style sheet.
+//	const photo = await cropPhoto(element, input.files[0], { width: 600, height: 600 });
+//	if (photo) formData.append('photo', photo);
+// The result is a real file. Do not send it as base64 text: it is one third heavier, and PHP reads each « + » of a form as a space.
+
+// OPEN THE FILE chosen by the person. Fails with image_not_readable when the browser cannot read it
+async function importImage(file) {
+	const image = new Image();
+	image.src = URL.createObjectURL(file);
+	try { await image.decode(); }
+	catch { throw new Error('image_not_readable'); }
+	finally { URL.revokeObjectURL(image.src); }
+	if (!image.naturalWidth) throw new Error('image_not_readable'); // a drawing without a size
+	return image;
+}
+
+// DRAW THE IMAGE so that it always fills the canvas. zoom: 1 or more.
+// center: the point of the image in the middle of the canvas, { x: 0.5, y: 0.5 } for its own middle. Corrected here if it would leave an empty edge
+// background: the colour put under a transparent image, or nothing to keep it transparent
+function adjustImage(image, canvas, zoom, center, background) {
+	const scale = coverScale(image, canvas.width, canvas.height) * zoom;
+	const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+	const inside = (value, margin) => Math.min(Math.max(value, margin), 1 - margin);
+	center.x = inside(center.x, canvas.width / width / 2);
+	center.y = inside(center.y, canvas.height / height / 2);
+
+	const context = canvas.getContext('2d');
+	context.imageSmoothingQuality = 'high';
+	context.clearRect(0, 0, canvas.width, canvas.height);
+	if (background) {
+		context.fillStyle = background;
+		context.fillRect(0, 0, canvas.width, canvas.height);
+	}
+	context.drawImage(image, canvas.width / 2 - center.x * width, canvas.height / 2 - center.y * height, width, height);
+}
+
+// How much to multiply the image by, to cover this size
+function coverScale(image, width, height) {
+	return Math.max(width / image.naturalWidth, height / image.naturalHeight);
+}
+
+// GIVE THE CANVAS AS A FILE. The browser may not know the type asked for and give a PNG: the name follows the real type
+function exportCanvas(canvas, type = 'image/jpeg', quality = 0.9) {
+	return new Promise((resolve, reject) => canvas.toBlob(blob => blob
+		? resolve(new File([blob], 'photo.' + blob.type.replace('image/', '').replace('jpeg', 'jpg'), { type: blob.type }))
+		: reject(new Error('image_not_readable')), type, quality));
+}
+
+// THE FINAL IMAGE: never larger than the pixels of the photo, and reduced by halves, because one big reduction loses details
+function finalCanvas(image, width, height, zoom, center, background) {
+	const scale = coverScale(image, width, height) * zoom;
+	const small = Math.max(scale, 1); // above 1, the photo has fewer pixels than asked for: the result is smaller
+	let steps = 1;
+	while (scale * steps <= 0.5) steps *= 2;
+	let canvas = newCanvas(width / small * steps, height / small * steps);
+	adjustImage(image, canvas, zoom, { ...center }, background);
+	for (; steps > 1; steps /= 2) {
+		const half = newCanvas(canvas.width / 2, canvas.height / 2);
+		half.getContext('2d').drawImage(canvas, 0, 0, half.width, half.height);
+		canvas = half;
+	}
+	return canvas;
+}
+function newCanvas(width, height) {
+	return Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) });
+}
+
+// LET THE PERSON CROP THE PHOTO: drag it with the mouse or a finger, or use the arrow keys, and zoom with the slider.
+// parent: an element of the page whose content is replaced. Promise of the File, or of null if the person cancels
+async function cropPhoto(parent, file, { width = 600, height = 600, type = 'image/jpeg', quality = 0.9, texts = {} } = {}) {
+	texts = { help: 'Drag the photo to place it in the frame, or use the arrow keys.', zoom: 'Zoom in', save: 'Use this photo', cancel: 'Cancel', ...texts };
+	const image = await importImage(file);
+	const background = (type == 'image/jpeg') ? 'white' : null; // JPEG knows no transparency
+	const center = { x: 0.5, y: 0.5 };
+
+	const box = Object.assign(document.createElement('div'), { className: 'crop_photo' });
+	const canvas = Object.assign(newCanvas(width, height), { tabIndex: 0 });
+	canvas.setAttribute('role', 'img');
+	canvas.setAttribute('aria-label', texts.help);
+	canvas.style = 'display: block; width: 100%; max-width: clamp(200px, 35vh, 400px); cursor: move; touch-action: none'; // the finger moves the photo, not the page
+	const help = Object.assign(document.createElement('p'), { textContent: texts.help });
+	const zoom = Object.assign(document.createElement('input'), { type: 'range', min: 1, max: 4, step: 0.01, value: 1 });
+	zoom.setAttribute('aria-label', texts.zoom);
+	zoom.style = 'display: block; width: 100%; max-width: clamp(200px, 35vh, 400px)';
+	const save = Object.assign(document.createElement('button'), { type: 'button', className: 'crop_save', textContent: texts.save });
+	const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'crop_cancel', textContent: texts.cancel });
+	box.append(canvas, help, zoom, save, ' ', cancel);
+
+	const draw = () => adjustImage(image, canvas, Number(zoom.value), center, background);
+	const move = (x, y) => { // in pixels of the canvas
+		const scale = coverScale(image, width, height) * zoom.value;
+		center.x -= x / (image.naturalWidth * scale);
+		center.y -= y / (image.naturalHeight * scale);
+		draw();
+	};
+	zoom.addEventListener('input', draw);
+
+	let last = null; // the last position of the mouse or finger that drags the photo
+	canvas.addEventListener('pointerdown', event => {
+		if (last) return; // a second finger
+		canvas.setPointerCapture(event.pointerId); // follow it even outside the frame
+		last = event;
+	});
+	canvas.addEventListener('pointermove', event => {
+		if (event.pointerId != last?.pointerId) return;
+		const ratio = width / canvas.clientWidth; // the frame is shown smaller than it is
+		move((event.clientX - last.clientX) * ratio, (event.clientY - last.clientY) * ratio);
+		last = event;
+	});
+	canvas.addEventListener('lostpointercapture', () => { last = null; });
+	canvas.addEventListener('keydown', event => {
+		const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[event.key];
+		if (!step) return;
+		event.preventDefault(); // the page does not scroll
+		move(...step);
+	});
+	box.addEventListener('click', event => event.preventDefault()); // inside a <label>, a click would open the file chooser again
+	zoom.addEventListener('keydown', event => { if (event.key == 'Enter') event.preventDefault(); }); // inside a form, it would be sent
+
+	draw();
+	parent.replaceChildren(box);
+	canvas.focus();
+	return new Promise((resolve, reject) => {
+		save.addEventListener('click', () => {
+			box.remove();
+			exportCanvas(finalCanvas(image, width, height, Number(zoom.value), center, background), type, quality).then(resolve, reject);
+		});
+		cancel.addEventListener('click', () => {
+			box.remove();
+			resolve(null);
+		});
+	});
 }
 `,
 
@@ -1822,6 +1991,11 @@ try {
 		"check_extension": "Choose a file of this kind: {limit}.",
 		"check_sending": "The file is being sent...",
 		"check_remove": "Remove the file",
+		"check_crop": "Place the photo in the frame, then confirm.",
+		"crop_help": "Drag the photo to place it in the frame, or use the arrow keys.",
+		"crop_zoom": "Zoom in",
+		"crop_save": "Use this photo",
+		"crop_cancel": "Cancel",
 		"check_uuid": "This is not the identifier of a record.",
 		"check_int": "Write a whole number.",
 		"check_decimal": "Write a number.",
@@ -1877,6 +2051,7 @@ try {
 		"file_missing": "No file was received.",
 		"file_too_large": "This file is too large.",
 		"photo_too_large": "This photo has too many pixels.",
+		"image_not_readable": "This photo cannot be opened.",
 		"file_extension_refused": "This kind of file is refused.",
 		"file_content_refused": "The content of this file is refused.",
 		"file_not_saved": "The file could not be saved.",
@@ -1958,6 +2133,11 @@ try {
 		"check_extension": "Choisissez un fichier de ce type : {limit}.",
 		"check_sending": "Le fichier est en cours d'envoi...",
 		"check_remove": "Retirer le fichier",
+		"check_crop": "Placez la photo dans le cadre, puis validez.",
+		"crop_help": "Faites glisser la photo pour la placer dans le cadre, ou utilisez les flèches du clavier.",
+		"crop_zoom": "Agrandir",
+		"crop_save": "Utiliser cette photo",
+		"crop_cancel": "Annuler",
 		"check_uuid": "Ce n'est pas l'identifiant d'une fiche.",
 		"check_int": "Écrivez un nombre entier.",
 		"check_decimal": "Écrivez un nombre.",
@@ -2013,6 +2193,7 @@ try {
 		"file_missing": "Aucun fichier n'a été reçu.",
 		"file_too_large": "Ce fichier est trop lourd.",
 		"photo_too_large": "Cette photo a trop de pixels.",
+		"image_not_readable": "Cette photo ne peut pas être ouverte.",
 		"file_extension_refused": "Ce type de fichier est refusé.",
 		"file_content_refused": "Le contenu de ce fichier est refusé.",
 		"file_not_saved": "Le fichier n'a pas pu être enregistré.",
@@ -2348,7 +2529,8 @@ try {
 // What makes it safe: the name is chosen here, at random; only known extensions are accepted; the real content is checked;
 // photos are written again, which removes everything hidden in them, including the place where they were taken.
 // Before the first use: php lib/setup.php files. It creates the folder, where no program can run.
-// Settings: UPLOAD_DIR (the folder), UPLOAD_MAX_MB (size of a file), UPLOADS_PER_DAY (per account), UPLOAD_EXTENSIONS (those accepted on this site)
+// Settings: UPLOAD_DIR (the folder), UPLOAD_MAX_MB (size of a file), UPLOADS_PER_DAY (per account), UPLOAD_EXTENSIONS (those accepted on this site),
+// UPLOAD_PHOTO_SIDE (longest side of a photo, in pixels: larger ones are reduced, 0 keeps them)
 // Anyone who has the address of a file can open it. The address cannot be guessed, but do not store secret documents this way.
 define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
 $_SERVER['REQUEST_URI'] = '/lib/upload.php'; // always the same address in the log of calls: it is used to count the uploads
@@ -2380,7 +2562,20 @@ function is_content(string $path, string $extension): bool {
 	return $right;
 }
 
-// Write a photo again: only the picture is kept, turned the right way up
+function reduce_photo(GdImage $photo): GdImage {
+	$side = (int)setting('UPLOAD_PHOTO_SIDE', '2400');
+	$longest = max(imagesx($photo), imagesy($photo));
+	if (!$side || ($longest <= $side)) return $photo;
+	$width = max(1, (int)round(imagesx($photo) * $side / $longest));
+	$height = max(1, (int)round(imagesy($photo) * $side / $longest));
+	$small = imagecreatetruecolor($width, $height);
+	imagealphablending($small, false); // keep the transparency
+	imagecopyresampled($small, $photo, 0, 0, 0, 0, $width, $height, imagesx($photo), imagesy($photo));
+	return $small;
+}
+
+// Write a photo again: only the picture is kept, turned the right way up, and reduced if it is larger than the site wants.
+// The page already crops and reduces the photos of the fields marked SIZE_600x600, but anyone can call this address without the page
 function save_photo(string $path, string $extension, string $target): bool {
 	$size = @getimagesize($path);
 	if (!$size) http_reply(400, 'file_content_refused');
@@ -2390,9 +2585,10 @@ function save_photo(string $path, string $extension, string $target): bool {
 	if ($extension == 'jpg')
 	{
 		$angle = array(3 => 180, 6 => -90, 8 => 90)[@exif_read_data($path)['Orientation'] ?? 1] ?? 0;
-		return imagejpeg($angle ? imagerotate($photo, $angle, 0) : $photo, $target, 88);
+		return imagejpeg(reduce_photo($angle ? imagerotate($photo, $angle, 0) : $photo), $target, 88);
 	}
 	if (!imageistruecolor($photo)) imagepalettetotruecolor($photo);
+	$photo = reduce_photo($photo);
 	imagesavealpha($photo, true); // keep the transparency
 	return ($extension == 'png') ? imagepng($photo, $target) : imagewebp($photo, $target, 88);
 }

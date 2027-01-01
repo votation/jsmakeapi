@@ -4,7 +4,8 @@
 // What makes it safe: the name is chosen here, at random; only known extensions are accepted; the real content is checked;
 // photos are written again, which removes everything hidden in them, including the place where they were taken.
 // Before the first use: php lib/setup.php files. It creates the folder, where no program can run.
-// Settings: UPLOAD_DIR (the folder), UPLOAD_MAX_MB (size of a file), UPLOADS_PER_DAY (per account), UPLOAD_EXTENSIONS (those accepted on this site)
+// Settings: UPLOAD_DIR (the folder), UPLOAD_MAX_MB (size of a file), UPLOADS_PER_DAY (per account), UPLOAD_EXTENSIONS (those accepted on this site),
+// UPLOAD_PHOTO_SIDE (longest side of a photo, in pixels: larger ones are reduced, 0 keeps them)
 // Anyone who has the address of a file can open it. The address cannot be guessed, but do not store secret documents this way.
 define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
 $_SERVER['REQUEST_URI'] = '/lib/upload.php'; // always the same address in the log of calls: it is used to count the uploads
@@ -36,7 +37,20 @@ function is_content(string $path, string $extension): bool {
 	return $right;
 }
 
-// Write a photo again: only the picture is kept, turned the right way up
+function reduce_photo(GdImage $photo): GdImage {
+	$side = (int)setting('UPLOAD_PHOTO_SIDE', '2400');
+	$longest = max(imagesx($photo), imagesy($photo));
+	if (!$side || ($longest <= $side)) return $photo;
+	$width = max(1, (int)round(imagesx($photo) * $side / $longest));
+	$height = max(1, (int)round(imagesy($photo) * $side / $longest));
+	$small = imagecreatetruecolor($width, $height);
+	imagealphablending($small, false); // keep the transparency
+	imagecopyresampled($small, $photo, 0, 0, 0, 0, $width, $height, imagesx($photo), imagesy($photo));
+	return $small;
+}
+
+// Write a photo again: only the picture is kept, turned the right way up, and reduced if it is larger than the site wants.
+// The page already crops and reduces the photos of the fields marked SIZE_600x600, but anyone can call this address without the page
 function save_photo(string $path, string $extension, string $target): bool {
 	$size = @getimagesize($path);
 	if (!$size) http_reply(400, 'file_content_refused');
@@ -46,9 +60,10 @@ function save_photo(string $path, string $extension, string $target): bool {
 	if ($extension == 'jpg')
 	{
 		$angle = array(3 => 180, 6 => -90, 8 => 90)[@exif_read_data($path)['Orientation'] ?? 1] ?? 0;
-		return imagejpeg($angle ? imagerotate($photo, $angle, 0) : $photo, $target, 88);
+		return imagejpeg(reduce_photo($angle ? imagerotate($photo, $angle, 0) : $photo), $target, 88);
 	}
 	if (!imageistruecolor($photo)) imagepalettetotruecolor($photo);
+	$photo = reduce_photo($photo);
 	imagesavealpha($photo, true); // keep the transparency
 	return ($extension == 'png') ? imagepng($photo, $target) : imagewebp($photo, $target, 88);
 }

@@ -40,7 +40,7 @@ CREATE TABLE `club`.`outings` (
   `places` int DEFAULT 10 NOT NULL COMMENT 'Number of places',
   `price` decimal(8,2) DEFAULT NULL COMMENT '[MONEY] Price per person',
   `price_currency` char(3) DEFAULT 'EUR' NOT NULL COMMENT '[CURRENCY] Currency of price',
-  `photo` varchar(40) DEFAULT NULL COMMENT '[FILE] Photo of the place',
+  `photo` varchar(40) DEFAULT NULL COMMENT '[FILE|SIZE_600x600] Photo of the place',
   `published` datetime DEFAULT NULL COMMENT 'Date of publication',
   `updated` datetime DEFAULT NULL COMMENT 'Date of last update',
   `updated_by` char(36) DEFAULT NULL COMMENT 'Last account that edited the record',

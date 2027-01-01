@@ -48,7 +48,7 @@ const FIELD_KINDS = {
 };
 const ALL_KINDS = Object.assign({}, ...Object.values(FIELD_KINDS));
 // The words that belong to a kind. PAST and FUTURE limit a date
-const isKindWord = word => ['MULTILNG', 'DIGITS', 'EMAIL', 'PHONE', 'URL', 'DOMAIN', 'MONEY', 'CURRENCY', 'FILE', 'COLOR', 'PASSWORD', 'PAST', 'FUTURE'].includes(word) || word.startsWith('CODE_');
+const isKindWord = word => ['MULTILNG', 'DIGITS', 'EMAIL', 'PHONE', 'URL', 'DOMAIN', 'MONEY', 'CURRENCY', 'FILE', 'COLOR', 'PASSWORD', 'PAST', 'FUTURE'].includes(word) || word.startsWith('CODE_') || word.startsWith('SIZE_');
 const typeFamily = type => type.replace(/\(.*/, '');
 
 // WHICH KIND IS THIS FIELD? '' when it matches none: the MySQL type then says everything
@@ -73,6 +73,7 @@ function setKind(table, column, kind) {
 	column.default = value;
 	if (value !== null) column.nullable = false;
 	if (word) addWord(column, word);
+	if (kind == 'photo') addWord(column, 'SIZE_600x600');
 	setPattern(table, column.name, pattern, exactCase);
 	if (kind == 'multilingual') setJson(table, column.name, true);
 	if (kind == 'money') addCurrency(table, column);
@@ -152,7 +153,22 @@ function drawFile(box, table, column) {
 		if (unknown.length || !wanted.length) return alert(T`${unknown.join(', ') || T('An empty list')} cannot be accepted. Choose from: ${FILE_EXTENSIONS.join(', ')}`);
 		setPattern(table, column.name, filePattern([...new Set(wanted)]));
 	});
+	if (extensions.some(name => PHOTO_EXTENSIONS.includes(name))) drawPhotoSize(box, column);
 	node(box, 'p', T('The field holds the name of the file. lib/upload.php receives the file, and checks its size and its real content.'), {className: 'note'});
+}
+
+// The size of a photo, in the word SIZE_600x600: the form of the page then shows a frame to crop it, and reduces it before sending it
+function drawPhotoSize(box, column) {
+	const {words, text} = readComment(column.comment);
+	const current = words.find(word => word.startsWith('SIZE_')) ?? '';
+	formLine(box, 'Crop to, in pixels', 'input', {id: 'field_size', value: current.slice(5).replace('x', ' x '), placeholder: '600 x 600', spellcheck: false}, value => {
+		const sides = value.match(/\d+/g) ?? [];
+		const [width, height = width] = sides.map(Number); // only one number: a square
+		if (value.trim() && ((sides.length < 1) || (sides.length > 2) || [width, height].some(side => (side < 16) || (side > 2400))))
+			return alert(T('Write a width and a height between 16 and 2400, for example 600 x 600.'));
+		column.comment = writeComment([...words.filter(word => word != current), ...(sides.length ? [`SIZE_${width}x${height}`] : [])], text);
+	});
+	node(box, 'p', T('In the form, people move and zoom their photo in a frame of this shape. The page reduces it before sending it. Leave empty to send the photo as it is.'), {className: 'note'});
 }
 
 // The limits of a date: fixed ones, checked by MySQL too, and "past" or "future", which only the API and the page can check
