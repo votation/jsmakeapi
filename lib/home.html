@@ -55,6 +55,7 @@
 				<li>Write these settings in the Apache configuration of the site, or for a test in a <code>.htaccess</code> file next to this page:<pre id="settings"></pre></li>
 				<li>Prepare a first account: <code>php lib/setup.php account</code> writes the SQL to run. To make it an administrator, run this too:<pre id="admin_sql"></pre></li>
 				<li>If some fields hold photos or files: <code>php lib/setup.php files</code></li>
+				<li>Before going online, check the rights of every table, on a copy of the site with <code>API_ENV</code> set to <code>test</code>: <code>php lib/tests.php http://localhost/mysite</code></li>
 			</ol>
 		</details>
 	</header>

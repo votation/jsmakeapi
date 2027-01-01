@@ -105,6 +105,7 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `lib/voice.py` | on the command line: makes the sound files of the texts with ElevenLabs |
 | `lib/explorer.js`, `lib/home.html` | the home page: documentation, tests and example code. For developers: remove it online if you do not need it |
 | `lib/setup.php` | on the command line: make the token keys, prepare an account, create the folder of the files, hash a password |
+| `lib/tests.php` | on the command line: test the rights and the checks of every API, see below |
 
 `php lib/setup.php keys` makes the keys. The settings are environment variables, for example in the Apache configuration:
 
@@ -142,6 +143,21 @@ With a passkey, people log in with their finger, their face or the code of their
 The keys are tied to the host name of the first address. With `https://example.org,https://www.example.org`, they work on both. If you change the name of the site later, people will have to add their keys again. The password still works: it is the way back in for someone who loses their device.
 
 Without sign-up, `php lib/setup.php account` writes the SQL that adds an account. To make an account an administrator, add a row in `administrators`.
+
+### Test the APIs
+
+`lib/tests.php` calls every method of every table over HTTP, as a visitor, as the owner of a record, as another account and as an administrator. Run it on a copy of the site that is not online, with `API_ENV` set to `test`:
+
+```
+php lib/tests.php http://localhost/mysite
+```
+
+It reads your tables in MySQL, makes its own records, and checks that the API refuses what it must refuse: writing without an account, editing or deleting the record of someone else, reading a `[SECRET]` field, a private field or a record that is not published, a false or expired token, SQL slipped in a value or in the name of a field, a wrong or missing value. It adds three accounts and deletes them at the end, with everything they have added. Your own records are not touched, and the calls stay in `logs`. It stops if `API_ENV` is not `test`.
+
+- `FAILED`: the API accepted something the rights of the table forbid, or an error came from the server. The command then ends with the exit code 1, so a script can stop a publication.
+- `note`: the API refused something the rights allow, often because of one of your code blocks. Check that you want it.
+
+If a field follows a rule the tests cannot guess, such as a regular expression, they say so: give an example in `cfg/tests.json`, `{"outings.code": "AB-123"}`. Your code blocks run during the tests: if one sends an e-mail or a payment, turn it off on this copy. The tests do not know what your own rules are for: add your own checks for those.
 
 ## Write the structure
 
@@ -262,7 +278,6 @@ A line starting with `// ON HOLD` leaves the block out. If a block has a syntax 
 - Resetting a forgotten password, and changing the e-mail address with a check.
 - Deleting the files that no record uses any more.
 - Choosing the name of the accounts table, always `citizens` today.
-- Changing a database that already holds records, from the drawn schema.
 
 ## Licence
 
