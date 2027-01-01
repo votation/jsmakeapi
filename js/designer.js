@@ -590,6 +590,10 @@ function drawDeletion(box, table, column) {
 	node(box, 'p', T`MySQL deletes these records by itself, whoever owns them, without running their code blocks. To prevent it in some cases, write the check in block B of the Delete method of ${key.table}.`, {className: 'note'});
 	if (readComment(table.comment).words.includes('NODELETE'))
 		node(box, 'p', T('Careful: NODELETE does not protect them from this deletion.'), {className: 'warning'});
+	// Deleting stops further on: a third table refuses to lose the records of this one
+	const blocking = [...project.bases.values()].flatMap(base => [...base.values()]).filter(other => (other != table) && other.foreignKeys.some(link => (link.base == table.base) && (link.table == table.name) && !readDeletion(link)));
+	if (blocking.length)
+		node(box, 'p', T`Careful: ${blocking.map(other => other.name).join(', ')} may prevent this deletion. Its records point to ${table.name}, with the choice “refuse”.`, {className: 'warning'});
 }
 
 function changeType(table, column, type) {

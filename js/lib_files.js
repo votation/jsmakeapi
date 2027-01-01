@@ -470,6 +470,57 @@ function showRecord(node, table, title, fields, record) {
 		}
 }
 
+// DELETE A RECORD, after showing what depends on it: removeRecord('node', 'club_outings', uuid, () => ...)
+// An administrator first sees the other records that would be deleted, or that prevent it (lib/linked.php).
+// Someone else only confirms: if other records prevent it, the API refuses and says so
+const LINKED_ACTIONS = ['BLOCK', 'ERASE', 'EMPTY']; // their texts: linked_BLOCK...
+function removeRecord(node, key, uuid, callbackSuccess = () => {}, callbackError = showError) {
+	const {server, table, record} = TABLES[key];
+	const box = addNode((typeof node === 'string') ? document.getElementById(node) : node, 'div', '', 'container removal');
+	const addButton = (text, action) => Object.assign(addNode(box, 'button', translate(text)), {type: 'button', onclick: action});
+	const ask = linked => {
+		for (const action of LINKED_ACTIONS)
+		{
+			const links = linked.filter(link => link.action == action);
+			if (links.length) addNode(box, 'p', translate('linked_' + action));
+			for (const link of links) addLinked(box, link);
+		}
+		const isBlocked = linked.some(link => link.action == 'BLOCK');
+		if (!isBlocked)
+		{
+			addNode(box, 'p', translate('delete_sure'));
+			addButton('delete', event => {
+				event.target.disabled = true; // not twice
+				window['delete' + key]({[record]: uuid}, answer => { box.remove(); callbackSuccess(answer); }, answer => { box.remove(); callbackError(answer); });
+			});
+		}
+		addButton('delete_cancel', () => box.remove());
+	};
+	if (!(readToken().roles?.administrator?.['table_' + table] >= 4)) return ask([]);
+	callApi('GET', \`\${apiUrl(server)}/get/\${record}/\`, {_linked: table, uuid}, answer => ask(answer.linked ?? []), answer => { box.remove(); callbackError(answer); });
+}
+
+// The records of one table: their number, then their names when it is opened. number = null: this account may not read them
+function addLinked(parent, {server, table, number, uuids}) {
+	const target = TABLES[\`\${server}_\${table}\`];
+	const title = translate(table);
+	if (number === null) return addNode(parent, 'p', \`\${title} \${translate('linked_closed')}\`);
+	const details = addNode(parent, 'details');
+	addNode(details, 'summary', \`\${title}: \${number.toLocaleString(document.documentElement.lang || undefined)}\`);
+	const list = addNode(details, 'ul');
+	details.addEventListener('toggle', () => {
+		for (const uuid of uuids)
+		{
+			const line = addNode(list, 'li', uuid);
+			const name = target && nameField(target);
+			if (name) callApi('GET', \`\${apiUrl(server)}/get/\${target.record}/\${uuid}/\`, {}, answer => {
+				if (answer[target.record]?.[name]) line.textContent = \`\${shownText(target.fields[name], answer[target.record][name])} (\${uuid})\`;
+			}, () => {}); // without a name, the identifier stays
+		}
+		if (number > uuids.length) addNode(list, 'li', '...');
+	}, {once: true});
+}
+
 // A FORM: empty to add, filled to edit. Every field is checked before sending. The page then receives a "record" event:
 //   document.addEventListener('record', event => postclub_outings({outing: event.detail.record}, ...));
 // When editing, only the changed fields are in event.detail.record, with the uuid
@@ -1391,7 +1442,11 @@ function showRequest() {
 		event.preventDefault();
 		show();
 		if (method == 'put') return window['get' + key](payload(), answer => answer[record] ? showRecordForm(answer[record]) : showAnswer({...answer, error: 'record_not_found'}), showAnswer);
-		if ((method == 'delete') && !confirm(\`Delete this \${record}?\`)) return;
+		if (method == 'delete') // shows first what depends on this record
+		{
+			byId('answer').replaceChildren();
+			return removeRecord('answer', key, payload()[record], showAnswer, showAnswer);
+		}
 		if (method == 'count') return callApi('GET', requestAddress(), {}, showAnswer, showAnswer);
 		window[method + key](payload(), showAnswer, showAnswer);
 	};
@@ -1942,6 +1997,80 @@ if ($token !== '')
 	$_ADMINISTRATOR = $payload['roles']['administrator'] ?? array();
 }
 check_quota($_CITIZEN['uuid'] ?? '');
+
+// An administrator is about to delete a record: show the ones that depend on it
+if (($_SERVER['REQUEST_METHOD'] === 'GET') && isset($_GET['_linked']))
+	try {
+		include_once(__DIR__.'/linked.php');
+		show_linked_records($_GET['_linked'], $_GET['uuid'] ?? '');
+	} catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
+`,
+
+'lib/linked.php': `<?php
+// WHAT WOULD HAPPEN TO THE OTHER RECORDS if this one were deleted? Nothing is deleted here. Called by init_api.php:
+//   GET apiV1/get/outing/?_linked=outings&uuid=...   answers linked = [{server, table, action, number, uuids}]
+// action: BLOCK  must be deleted first, or linked to another record   ERASE  deleted with it   EMPTY  kept, without the link
+// The links are the foreign keys of MySQL. They can go far: a record deleted with this one may itself be needed by others.
+// Only for administrators who may delete in this table. Common.js shows the answer: see removeRecord()
+
+const LINKED_SHOWN = 20; // uuids given for each table
+const LINKED_DEPTH = 5; // links followed one after the other
+
+function show_linked_records($table, $uuid) {
+	global $_ADMINISTRATOR, $_JSON;
+	if (!is_string($table) || !is_uuid($uuid)) http_reply(400, 'invalid_uuid');
+	// The name of the table goes into the queries: it must be one of the rights of this account, so nothing else can be slipped in
+	if (($_ADMINISTRATOR['table_'.$table] ?? 0) < 4) http_reply(400, 'permission_denied_to_delete_'.$table);
+	$_JSON['linked'] = merge_links(linked_records(MYSQL_BASE, $table, '\`uuid\`=?', $uuid));
+	http_reply(200);
+}
+
+// The records that point to those of a table that meet $condition, then those that point to the ones deleted with them
+function linked_records(string $server, string $table, string $condition, string $uuid, int $depth = 1): array {
+	$links = array();
+	foreach (keys_to($server, $table) as $key)
+	{
+		$action = array('CASCADE' => 'ERASE', 'SET NULL' => 'EMPTY')[$key['rule']] ?? 'BLOCK';
+		$linked = "\`".$key['field']."\` IN (SELECT \`".$key['target']."\` FROM \`".$server."\`.\`".$table."\` WHERE ".$condition.")";
+		$link = count_linked($key['server'], $key['table'], $linked, $uuid, $action);
+		if (!$link) continue;
+		$links[] = $link;
+		if (($action == 'ERASE') && ($depth < LINKED_DEPTH)) array_push($links, ...linked_records($key['server'], $key['table'], $linked, $uuid, $depth + 1));
+	}
+	return $links;
+}
+
+// The foreign keys that point to a table
+function keys_to(string $server, string $table): array {
+	return mysqli_fetch_all(sql_prepared("SELECT k.\`TABLE_SCHEMA\` AS \`server\`, k.\`TABLE_NAME\` AS \`table\`, k.\`COLUMN_NAME\` AS \`field\`, k.\`REFERENCED_COLUMN_NAME\` AS \`target\`, r.\`DELETE_RULE\` AS \`rule\` "
+		."FROM \`information_schema\`.\`KEY_COLUMN_USAGE\` k JOIN \`information_schema\`.\`REFERENTIAL_CONSTRAINTS\` r "
+		."ON r.\`CONSTRAINT_SCHEMA\`=k.\`CONSTRAINT_SCHEMA\` AND r.\`TABLE_NAME\`=k.\`TABLE_NAME\` AND r.\`CONSTRAINT_NAME\`=k.\`CONSTRAINT_NAME\` "
+		."WHERE k.\`REFERENCED_TABLE_SCHEMA\`=? AND k.\`REFERENCED_TABLE_NAME\`=? ORDER BY k.\`TABLE_NAME\`, k.\`COLUMN_NAME\`", $server, $table), MYSQLI_ASSOC);
+}
+
+// How many, and which ones. null if there are none. A table that this administrator may not read is named, without a number
+function count_linked(string $server, string $table, string $condition, string $uuid, string $action): ?array {
+	global $_ADMINISTRATOR;
+	$from = " FROM \`".$server."\`.\`".$table."\` WHERE ".$condition;
+	$number = (int)mysqli_fetch_row(sql_prepared("SELECT COUNT(*)".$from, $uuid))[0];
+	if (!$number) return null;
+	$link = array('server' => $server, 'table' => $table, 'action' => $action, 'number' => null, 'uuids' => array());
+	if (($_ADMINISTRATOR['table_'.$table] ?? 0) < 1) return $link;
+	$link['number'] = $number;
+	$link['uuids'] = array_column(mysqli_fetch_all(sql_prepared("SELECT \`uuid\`".$from." ORDER BY \`uuid\` LIMIT ".LINKED_SHOWN, $uuid), MYSQLI_ASSOC), 'uuid');
+	return $link;
+}
+
+// A table reached by two paths is shown once, with the larger number
+function merge_links(array $links): array {
+	$merged = array();
+	foreach ($links as $link)
+	{
+		$key = $link['server'].'.'.$link['table'].'.'.$link['action'];
+		if (!isset($merged[$key]) || ($link['number'] > $merged[$key]['number'])) $merged[$key] = $link;
+	}
+	return array_values($merged);
+}
 `,
 
 'lib/login.php': `<?php
@@ -2157,6 +2286,13 @@ function send_mail(string $email, array $message, string $link = ''): bool {
 	},
 	"en": {
 		"save": "Save",
+		"delete": "Delete",
+		"delete_sure": "Delete this record? It cannot be undone.",
+		"delete_cancel": "Cancel",
+		"linked_BLOCK": "These records prevent the deletion. Delete them first, or link them to another record:",
+		"linked_ERASE": "Deleted at the same time:",
+		"linked_EMPTY": "Kept, without their link to this record:",
+		"linked_closed": "(you may not read this table)",
 		"listen": "Listen",
 		"list_{table}": "{table}",
 		"display_{record}": "{record}",
@@ -2309,6 +2445,13 @@ function send_mail(string $email, array $message, string $link = ''): bool {
 	},
 	"fr": {
 		"save": "Enregistrer",
+		"delete": "Supprimer",
+		"delete_sure": "Supprimer cette fiche ? C'est définitif.",
+		"delete_cancel": "Annuler",
+		"linked_BLOCK": "Ces fiches empêchent la suppression. Supprimez-les d'abord, ou reliez-les à une autre fiche :",
+		"linked_ERASE": "Supprimées en même temps :",
+		"linked_EMPTY": "Gardées, sans leur lien avec cette fiche :",
+		"linked_closed": "(vous n'avez pas le droit de lire cette table)",
 		"listen": "Écouter",
 		"list_{table}": "{table}",
 		"display_{record}": "{record}",

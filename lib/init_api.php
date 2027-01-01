@@ -354,3 +354,10 @@ if ($token !== '')
 	$_ADMINISTRATOR = $payload['roles']['administrator'] ?? array();
 }
 check_quota($_CITIZEN['uuid'] ?? '');
+
+// An administrator is about to delete a record: show the ones that depend on it
+if (($_SERVER['REQUEST_METHOD'] === 'GET') && isset($_GET['_linked']))
+	try {
+		include_once(__DIR__.'/linked.php');
+		show_linked_records($_GET['_linked'], $_GET['uuid'] ?? '');
+	} catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }

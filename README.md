@@ -99,6 +99,7 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `lib/passkey.php` | login without a password, with a passkey: Touch ID, Face ID, Windows Hello, code of the phone |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
 | `lib/password.php`, `lib/password.html` | forgotten password: a link sent by e-mail, then the choice of a new one. The generator writes the page as `password.html`, next to `index.html` |
+| `lib/linked.php` | before a deletion: the records that depend on this one, for an administrator |
 | `lib/mail.php` | sends these e-mails: the only file to change to use another sending service |
 | `lib/crop.js` | crop and reduce a photo in the page, before sending it. `lib/common.js` loads it when a field needs it. It also works alone: `cropPhoto(element, file, {width: 600, height: 600})` gives the new file |
 | `lib/choice.js`, `lib/choice.css` | a row of buttons to choose one of a few values, and a field facing its label on one line. Load both in your page, before `lib/common.js`. They also work alone: `choiceRow([{value: 0, text: 'None'}, {value: 1, text: 'Read'}], {value: 1, required: true})` is used like a `<select>` |
@@ -228,7 +229,11 @@ For a field that points to another record, the editor asks what to do when that 
 | delete this one too | `ON DELETE CASCADE` | MySQL deletes the records that point to it, whoever owns them, even in a `[NODELETE]` table, and without running their code blocks. To prevent it in some cases, write the check in block B of the delete method of the table pointed to |
 | empty this field | `ON DELETE SET NULL` | the field can no longer be required |
 
-Between two servers, MySQL checks nothing on deletion.
+These choices add up: if an outing is deleted with its member, and something else refuses to lose the outing, the member cannot be deleted either. The editor points it out.
+
+In your pages, `removeRecord('node', 'club_outings', uuid, callback)` asks for a confirmation, then deletes. An administrator first sees the other records that MySQL would delete or empty, and those that prevent the deletion. They come from `GET /get/outing/?_linked=outings&uuid=...` (`lib/linked.php`), only for accounts that may delete in this table. A table they may not read is named, without a number. The links are read in MySQL, not in the generated code.
+
+Between two servers, MySQL checks nothing on deletion, and these links are not shown.
 
 In a form, a field that points to another table becomes a list of names: the first text field of that table that everyone may read. Put the name first, before the description. Beyond 100 records, or for a table that may only be searched, a search box appears.
 
