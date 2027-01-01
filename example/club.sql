@@ -113,6 +113,18 @@ CREATE TABLE `club`.`signups` (
   KEY (`email`)
 ) COMMENT '[ADMIN] Pending sign-ups';
 
+-- The links sent to people who forgot their password. Filled by lib/password.php, which deletes them after one day, and ignored by the generator
+CREATE TABLE `club`.`password_links` (
+  `uuid` char(36) NOT NULL COMMENT 'Universal unique identifier',
+  `email` varchar(100) NOT NULL COMMENT 'Address that received the link',
+  `token_hash` char(64) NOT NULL COMMENT 'SHA-256 fingerprint of the token that was sent',
+  `expires` datetime NOT NULL COMMENT 'End of validity',
+  `created` datetime NOT NULL COMMENT 'Date of the request',
+  PRIMARY KEY (`uuid`),
+  UNIQUE KEY (`token_hash`),
+  KEY (`email`)
+) COMMENT '[ADMIN] Links to choose a new password';
+
 -- The passkeys: the device keeps the private key, this table only has the public one. Filled by lib/passkey.php and ignored by the generator
 CREATE TABLE `club`.`passkeys` (
   `uuid` char(36) NOT NULL COMMENT 'Universal unique identifier',

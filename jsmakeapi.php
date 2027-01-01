@@ -20,7 +20,7 @@ function readjson(string $filename) { // Read a JSON file, where the lines start
 }
 
 // Tables filled by lib/: no API is written for them
-const HIDDEN_TABLES = array('logs', 'datalogs', 'signups', 'passkeys', 'passkey_challenges');
+const HIDDEN_TABLES = array('logs', 'datalogs', 'signups', 'password_links', 'passkeys', 'passkey_challenges');
 
 // SETTINGS OF THE SITE, explained in cfg/site.example.jsonc. The JavaScript version reads the same file.
 $_SITE = readjson("./cfg/site.jsonc");
@@ -1550,10 +1550,11 @@ foreach ($TEXT_LANGUAGES as $language)
 	echo "<textarea class='MyTextArea' style='width:95%; height:200px; background-color:lightblue;' >".htmlspecialchars($text)."</textarea>";
 }
 
-// The home page of the APIs and the example pages, only if the site has none
+// The home page of the APIs, the page for a forgotten password and the example pages, only if the site has none
 $addresses = array('{folder}' => str_replace('{base}', '{server}', $_FOLDER), '{library}' => $_JS_LIBRARY, '{generated}' => $_JS_FILE);
-if (isset($_GET['FILES']) && !is_file("./index.html") && is_file("./lib/home.html"))
-	makefile("./index.html", strtr(file_get_contents("./lib/home.html"), $addresses + array('{texts}' => textscripts())));
+foreach (array('home' => './index.html', 'password' => './password.html') as $name => $page)
+	if (isset($_GET['FILES']) && !is_file($page) && is_file("./lib/".$name.".html"))
+		makefile($page, strtr(file_get_contents("./lib/".$name.".html"), $addresses + array('{texts}' => textscripts())));
 if (isset($_GET['FILES']) && is_file("./lib/example.html"))
 	foreach ($EXAMPLE_PAGES as $name => $values)
 		if (!is_file("./example/".$name.".html"))

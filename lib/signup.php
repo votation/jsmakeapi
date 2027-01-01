@@ -8,22 +8,15 @@
 // Settings: SIGNUP_URL (the page that receives the link), MAIL_FROM (the sender), SIGNUP_FIELDS (other fields of citizens to fill in)
 define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
 include_once(__DIR__.'/init_api.php');
+include_once(__DIR__.'/mail.php');
 
 const LINK_HOURS = 24; // how long the link lasts
 const LINKS_PER_DAY = 3; // most e-mails sent to one address in 24 hours, so that this cannot be used to harass someone
-const PASSWD_MIN = 12; // characters
-const PASSWD_MAX = 72; // bytes: bcrypt ignores the rest
 
 const MAIL_NEW = array('Confirm your e-mail address',
 	"Hello,\n\nTo create your account, open this link and choose a password:\n{link}\n\nIt works once, for ".LINK_HOURS." hours. If you did not ask for it, ignore this message: no account will be created.\n");
 const MAIL_KNOWN = array('You already have an account',
-	"Hello,\n\nSomeone asked to create an account with this address, but it already has one. You can log in as usual.\n\nIf it was not you, ignore this message: nothing has changed.\n");
-
-// Send the e-mail. To use another sending service, this is the only function to change
-function send_mail(string $email, array $message, string $link) {
-	$headers = array('From' => setting('MAIL_FROM'), 'Content-Type' => 'text/plain; charset=utf-8');
-	if (!mail($email, $message[0], str_replace('{link}', $link, $message[1]), $headers)) http_reply(500, 'mail_not_sent');
-}
+	"Hello,\n\nSomeone asked to create an account with this address, but it already has one. You can log in as usual. If you have forgotten your password, ask for a new one where you log in.\n\nIf it was not you, ignore this message: nothing has changed.\n");
 
 function has_account(string $email): bool {
 	return mysqli_num_rows(sql_prepared("SELECT 1 FROM `citizens` WHERE `email`=? LIMIT 1", $email)) > 0;
@@ -51,7 +44,7 @@ try {
 		{
 			sql_prepared("INSERT INTO `signups` (`uuid`, `email`, `token_hash`, `expires`, `created`) VALUES (UUID(), ?, ?, NOW() + INTERVAL ".LINK_HOURS." HOUR, NOW())", $email, hash('sha256', $token));
 			// After the #, the token stays in the browser: it is written in no server log
-			send_mail($email, $known ? MAIL_KNOWN : MAIL_NEW, setting('SIGNUP_URL').'#token='.$token);
+			if (!send_mail($email, $known ? MAIL_KNOWN : MAIL_NEW, setting('SIGNUP_URL').'#token='.$token)) http_reply(500, 'mail_not_sent');
 		}
 		http_reply(200);
 	}
@@ -60,8 +53,7 @@ try {
 	// 2. CREATE THE ACCOUNT
 	//========================================================================
 	if (!http_method('POST', 'token') || !http_method('POST', 'passwd') || !is_string($_POST['token']) || !is_string($_POST['passwd'])) http_reply(400, 'email_or_token_and_passwd_required');
-	if (mb_strlen($_POST['passwd']) < PASSWD_MIN) http_reply(400, 'passwd_too_short');
-	if (strlen($_POST['passwd']) > PASSWD_MAX) http_reply(400, 'passwd_too_long');
+	check_password($_POST['passwd'], 'passwd');
 
 	// All or nothing: if the account is not created, http_reply cancels and the link stays valid.
 	// FOR UPDATE makes a second request with the same link wait: it will no longer find it

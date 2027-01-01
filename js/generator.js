@@ -4,7 +4,7 @@
 // It reads and writes no file: it receives texts and returns texts.
 
 // Tables filled by lib/: no API is written for them
-const HIDDEN_TABLES = ['logs', 'datalogs', 'signups', 'passkeys', 'passkey_challenges'];
+const HIDDEN_TABLES = ['logs', 'datalogs', 'signups', 'password_links', 'passkeys', 'passkey_challenges'];
 
 function ucfirst(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
 function arrayDiff(values, removed) { return values.filter(value => !removed.includes(value)); }
@@ -244,7 +244,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 			files.push({name: `${folder(base)}/index.html`, text: indexHtml(openapi.info.title)}, {name: `${folder(base)}/init_api.php`, text: phpInit(base, folder(base))});
 	}
 	const allTables = servers.flatMap(server => server.tables);
-	if (firstRun) files.push({name: 'index.html', text: homePage(site)}, ...examplePages(site, allTables));
+	if (firstRun) files.push({name: 'index.html', text: sitePage(site, 'home')}, {name: 'password.html', text: sitePage(site, 'password')}, ...examplePages(site, allTables));
 	js += jsTables(allTables);
 	files.push({name: site.js_file, text: js});
 
@@ -283,9 +283,9 @@ function overviewRow(t, folder, sisters) {
 	};
 }
 
-// THE HOME PAGE, at the root of the site: lib/home.html with the addresses of the settings.
-function homePage(site) {
-	return LIB_FILES['lib/home.html'].replace('{folder}', site.folder.replaceAll('{base}', '{server}')).replace('{library}', site.js_library).replace('{generated}', site.js_file).replace('{texts}', textScripts(textLanguages(site)));
+// THE PAGES AT THE ROOT OF THE SITE: lib/home.html (home page) and lib/password.html (forgotten password), with the addresses of the settings
+function sitePage(site, name) {
+	return LIB_FILES[`lib/${name}.html`].replace('{folder}', site.folder.replaceAll('{base}', '{server}')).replace('{library}', site.js_library).replace('{generated}', site.js_file).replace('{texts}', textScripts(textLanguages(site)));
 }
 
 // THE PAGE THAT SHOWS THE DOCUMENTATION OF AN API

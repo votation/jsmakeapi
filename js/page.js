@@ -203,7 +203,7 @@ function generateProject() {
 	if (byId('first_run').checked)
 	{
 		project.files = project.files.filter(file => !file.name.startsWith('codecustom/'));
-		for (const name in LIB_FILES) if (!/(home|example)\.html$|messages\.json$/.test(name)) project.files.push({name, text: LIB_FILES[name]});
+		for (const name in LIB_FILES) if (!/(home|password|example)\.html$|messages\.json$/.test(name)) project.files.push({name, text: LIB_FILES[name]});
 		// These folders are for you, not for the visitors of the site
 		for (const folder of ['cfg', 'sql', 'codecustom']) project.files.push({name: `${folder}/.htaccess`, text: 'Require all denied\n'});
 	}

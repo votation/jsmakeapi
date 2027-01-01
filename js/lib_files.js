@@ -1222,6 +1222,7 @@ async function cropPhoto(parent, file, { width = 600, height = 600, type = 'imag
 		<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 		<button>Log in</button>
 		<button type="button" id="passkey" hidden>Log in with a passkey</button>
+		<a href="../password.html">Forgotten password?</a>
 	</form>
 	<p id="message" class="refusal" role="alert"></p>
 	<div id="list"></div>
@@ -1491,7 +1492,7 @@ function adminSql() {
 	return \`INSERT INTO \\\`\${rights.server}\\\`.\\\`administrators\\\` (\\\`uuid\\\`, \\\`citizen_uuid\\\`\${names.map(name => \`, \\\`\${name}\\\`\`).join('')})\\nSELECT UUID(), \\\`uuid\\\`\${', 4'.repeat(names.length)} FROM \\\`\${rights.server}\\\`.\\\`citizens\\\` WHERE \\\`email\\\`='you@example.org';\`;
 }
 const accounts = Object.values(TABLES).find(table => table.table == 'citizens');
-byId('settings').textContent = \`SetEnv MYSQL_HOST localhost\\nSetEnv MYSQL_LOGIN ...\\nSetEnv MYSQL_PASSWD ...\\nSetEnv JWT_PUBLIC_KEYS ...\\nSetEnv JWT_PRIVATE_KEY ...\\nSetEnv ACCOUNTS_BASE \${accounts?.server ?? '...'}\\nSetEnv PASSKEY_ORIGINS \${location.protocol.startsWith('http') ? location.origin : 'https://www.example.org'}\`;
+byId('settings').textContent = \`SetEnv MYSQL_HOST localhost\\nSetEnv MYSQL_LOGIN ...\\nSetEnv MYSQL_PASSWD ...\\nSetEnv JWT_PUBLIC_KEYS ...\\nSetEnv JWT_PRIVATE_KEY ...\\nSetEnv ACCOUNTS_BASE \${accounts?.server ?? '...'}\\nSetEnv PASSKEY_ORIGINS \${location.protocol.startsWith('http') ? location.origin : 'https://www.example.org'}\\nSetEnv PASSWORD_URL \${location.protocol.startsWith('http') ? new URL('password.html', location.href).href : 'https://www.example.org/password.html'}\\nSetEnv MAIL_FROM ...\`;
 byId('admin_sql').textContent = adminSql();
 // Opened from the disk, the page shows the documentation and the code, but there is no server to answer
 byId('install').open = location.protocol == 'file:';
@@ -1545,6 +1546,7 @@ showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLE
 			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 			<button>Log in</button>
 			<button type="button" id="passkey" hidden>Log in with a passkey</button>
+			<a href="password.html">Forgotten password?</a>
 			<span id="login_refusal" class="refusal" role="alert"></span>
 		</form>
 		<p id="account" hidden>Logged in: <b id="account_name"></b> <button id="logout">Log out</button></p>
@@ -1557,6 +1559,7 @@ showTable(Object.keys(TABLES).find(key => TABLES[key].list) ?? Object.keys(TABLE
 				<li>Load the files of <code>sql/</code> into MySQL, with phpMyAdmin for example.</li>
 				<li>Make the keys of the login tokens: <code>php lib/setup.php keys</code></li>
 				<li>Write these settings in the Apache configuration of the site, or for a test in a <code>.htaccess</code> file next to this page:<pre id="settings"></pre></li>
+				<li>So that people who forget their password receive a link, PHP must be able to send e-mails. Otherwise, remove the line <code>PASSWORD_URL</code>.</li>
 				<li>Prepare a first account: <code>php lib/setup.php account</code> writes the SQL to run. To make it an administrator, run this too:<pre id="admin_sql"></pre></li>
 				<li>If some fields hold photos or files: <code>php lib/setup.php files</code></li>
 				<li>Before going online, check the rights of every table, on a copy of the site with <code>API_ENV</code> set to <code>test</code>: <code>php lib/tests.php http://localhost/mysite</code></li>
@@ -1959,6 +1962,15 @@ try {
 } catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
 `,
 
+'lib/mail.php': `<?php
+// SEND AN E-MAIL: used by signup.php and password.php. To use another sending service, this is the only file to change
+// $message = array(subject, text). {link} in the text is replaced by $link. Setting: MAIL_FROM, the sender
+function send_mail(string $email, array $message, string $link = ''): bool {
+	$headers = array('From' => setting('MAIL_FROM'), 'Content-Type' => 'text/plain; charset=utf-8');
+	return mail($email, $message[0], str_replace('{link}', $link, $message[1]), $headers);
+}
+`,
+
 'lib/messages.json': `{
 	"flags": {
 		"aa": "",
@@ -2217,6 +2229,16 @@ try {
 		"login_too_old": "To protect your account, log out, log in again, then add your passkey.",
 		"invalid_email": "This e-mail address is not valid.",
 		"invalid_or_expired_link": "This link is wrong or too old.",
+		"password_title": "Choose a new password",
+		"password_email": "E-mail",
+		"password_send": "Send me a link",
+		"password_sent": "A message is on its way to this address. Open its link within one hour. If nothing comes, look in your unwanted mail. At most 3 messages are sent per day.",
+		"password_new": "New password",
+		"password_save": "Save my new password",
+		"password_changed": "Your password has changed.",
+		"password_back": "Back",
+		"password_not_ready": "This site cannot send new passwords yet.",
+		"passwd_too_simple": "This password is too easy to guess: use more different letters.",
 		"passwd_too_short": "This password is too short.",
 		"passwd_too_long": "This password is too long.",
 		"mail_not_sent": "The e-mail could not be sent.",
@@ -2359,6 +2381,16 @@ try {
 		"login_too_old": "Pour protéger votre compte, déconnectez-vous, reconnectez-vous, puis ajoutez votre clé d'accès.",
 		"invalid_email": "Cette adresse e-mail n'est pas valable.",
 		"invalid_or_expired_link": "Ce lien est incorrect ou trop ancien.",
+		"password_title": "Choisir un nouveau mot de passe",
+		"password_email": "E-mail",
+		"password_send": "M'envoyer un lien",
+		"password_sent": "Un message part vers cette adresse. Ouvrez son lien dans l'heure. Si rien n'arrive, regardez dans les courriers indésirables. Au plus 3 messages sont envoyés par jour.",
+		"password_new": "Nouveau mot de passe",
+		"password_save": "Enregistrer mon nouveau mot de passe",
+		"password_changed": "Votre mot de passe est changé.",
+		"password_back": "Retour",
+		"password_not_ready": "Ce site ne peut pas encore envoyer de lien pour changer de mot de passe.",
+		"passwd_too_simple": "Ce mot de passe est trop facile à deviner : variez les lettres.",
 		"passwd_too_short": "Ce mot de passe est trop court.",
 		"passwd_too_long": "Ce mot de passe est trop long.",
 		"mail_not_sent": "L'e-mail n'a pas pu être envoyé.",
@@ -2573,6 +2605,202 @@ try {
 } catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
 `,
 
+'lib/password.html': `<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>New password</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="referrer" content="no-referrer">
+	<style>
+		body { font: 16px/1.5 system-ui, sans-serif; max-width: 480px; margin: 24px auto; padding: 0 16px; }
+		label { display: block; margin: 14px 0; }
+		input, button, select { font: inherit; padding: 6px 10px; border: 1px solid #8a887f; border-radius: 6px; background-color: white; }
+		label input { display: block; box-sizing: border-box; width: 100%; margin: 4px 0; }
+		button { cursor: pointer; }
+		.main { background-color: #0e3d7e; color: white; }
+		.refusal { display: block; color: #a3161b; }
+		[aria-invalid=true] { outline: 2px solid #a3161b; }
+		[hidden] { display: none !important; }
+	</style>
+</head>
+<body>
+	<p id="languages"></p>
+	<h1 id="title"></h1>
+	<form id="ask" novalidate></form>
+	<form id="choose" novalidate hidden></form>
+	<p id="message" role="status"></p>
+	<p><a href="index.html" id="back"></a></p>
+
+	<!-- This page receives the link sent by lib/password.php: write its address in the setting PASSWORD_URL -->
+	<script>
+	const API_BASE = '{folder}/apiV1';
+	const LOGIN = 'lib/login.php';
+	const PASSWORD = 'lib/password.php';
+	</script>
+	<script src="{library}"></script>
+	{texts}
+	<script src="{generated}"></script>
+	<script>
+	const byId = id => document.getElementById(id);
+	const ask = byId('ask'), choose = byId('choose');
+	let token = '', message = ''; // the token of the link, and the identifier of the text to show
+	const say = identifier => { message = identifier; byId('message').textContent = identifier && translate(identifier); };
+	const refuse = answer => say(answer.error);
+
+	// Without this, leaving a box removes its message, which moves the button before the click ends: the click would be lost
+	const stay = event => event.preventDefault();
+
+	// What the two boxes hold, to check them like any other field
+	const EMAIL = {TRANSLATION: 'password_email', REQUIRED: true, EMAIL: true, LENGTH: 100};
+	const PASSWD = {TRANSLATION: 'password_new', REQUIRED: true, PASSWORD: true};
+
+	// THE WHOLE PAGE, drawn again when the language changes
+	function showPage() {
+		document.title = byId('title').textContent = translate('password_title');
+		byId('back').textContent = translate('password_back');
+		say(message);
+
+		const typed = ask.email?.value ?? '';
+		ask.replaceChildren();
+		addInput(ask, 'email', EMAIL, typed).autocomplete = 'email';
+		addNode(ask, 'button', translate('password_send'), 'main').onmousedown = stay;
+
+		// The address is shown, so that the browser saves the new password with the right account
+		const email = choose.username?.value ?? '';
+		choose.replaceChildren();
+		const account = addNode(addNode(choose, 'label', translate('password_email')), 'input');
+		Object.assign(account, {name: 'username', autocomplete: 'username', readOnly: true, value: email});
+		addInput(choose, 'passwd', PASSWD);
+		addNode(choose, 'button', translate('password_save'), 'main').onmousedown = stay;
+	}
+
+	// THE LINK received by e-mail: password.html#token=... The token is removed from the address, so that it does not stay in the history
+	function readLink() {
+		const found = new URLSearchParams(location.hash.slice(1)).get('token');
+		if (!found) return;
+		token = found;
+		history.replaceState(null, '', location.pathname);
+		logout(); // someone else may be logged in on this computer
+		callApi('POST', PASSWORD, {token}, answer => {
+			say('');
+			choose.username.value = answer.email;
+			ask.hidden = true;
+			choose.hidden = false;
+		}, refuse);
+	}
+
+	ask.onsubmit = event => {
+		event.preventDefault();
+		if (!checkInput(ask.email, EMAIL)) return ask.email.focus();
+		callApi('POST', PASSWORD, {email: ask.email.value}, () => {
+			ask.hidden = true;
+			say('password_sent');
+		}, refuse);
+	};
+	choose.onsubmit = event => {
+		event.preventDefault();
+		if (!checkInput(choose.passwd, PASSWD)) return choose.passwd.focus();
+		const passwd = choose.passwd.value;
+		callApi('POST', PASSWORD, {token, passwd}, answer => {
+			choose.hidden = true;
+			say('password_changed');
+			login(LOGIN, answer.email, passwd, () => location.href = 'index.html', refuse);
+		}, refuse);
+	};
+
+	addLanguageChoice(byId('languages'), showPage);
+	showPage();
+	addEventListener('hashchange', readLink);
+	readLink();
+	</script>
+</body>
+</html>
+`,
+
+'lib/password.php': `<?php
+// FORGOTTEN PASSWORD
+//   1. POST email=...                  sends a link to this address
+//   2. POST token=...                  says if the link still works, and for which address: the page shows it
+//   3. POST token=...&passwd=...       saves the new password. The link works only once
+// Step 1 always gives the same answer: it does not say who has an account. Only the owner of the address learns it, by e-mail.
+// Settings: PASSWORD_URL (the page that receives the link, password.html), MAIL_FROM (the sender)
+define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
+include_once(__DIR__.'/init_api.php');
+include_once(__DIR__.'/mail.php');
+
+const LINK_MINUTES = 60; // how long the link lasts
+const LINKS_PER_DAY = 3; // most e-mails sent to one address in 24 hours, so that this cannot be used to harass someone
+
+const MAIL_LINK = array('Choose a new password',
+	"Hello,\\n\\nTo choose a new password, open this link:\\n{link}\\n\\nIt works once, for ".LINK_MINUTES." minutes. If you did not ask for it, ignore this message: your password does not change.\\n");
+const MAIL_UNKNOWN = array('No account with this address',
+	"Hello,\\n\\nSomeone asked for a new password with this address, but no account can be opened with it. You may have used another address.\\n\\nIf it was not you, ignore this message.\\n");
+const MAIL_CHANGED = array('Your password has changed',
+	"Hello,\\n\\nThe password of your account has just been changed.\\n\\nIf it was not you, ask for a new password right away: someone may be reading your e-mails. Then log in, and remove the passkeys that you do not know.\\n");
+
+// The account of an address, as in login.php: a paused account cannot be opened
+function find_account(string $email): ?array {
+	return mysqli_fetch_assoc(sql_prepared("SELECT \`uuid\`, \`email\` FROM \`citizens\` WHERE \`email\`=? AND \`disabled\` IS NULL", $email));
+}
+
+try {
+	// The address of the link comes from the settings, never from the browser: otherwise one could send a link to a fake site
+	if (!setting('PASSWORD_URL') || !setting('MAIL_FROM')) http_reply(400, 'password_not_ready');
+
+	//========================================================================
+	// 1. SEND THE LINK
+	//========================================================================
+	if (http_method('POST', 'email'))
+	{
+		$email = is_string($_POST['email']) ? trim($_POST['email']) : '';
+		if (!filter_var($email, FILTER_VALIDATE_EMAIL) || (strlen($email) > 100)) http_reply(400, 'invalid_email');
+
+		// Same work whether the address is known or not: one row written, one e-mail sent. So the response time says nothing.
+		// Write to the address of the account, not to the one that was typed: for MySQL, e and é are the same letter
+		$account = find_account($email);
+		$email = $account['email'] ?? $email;
+		// The requests are kept for one day, even once used, to count them
+		sql_prepared("DELETE FROM \`password_links\` WHERE \`created\`<=NOW() - INTERVAL 1 DAY");
+		$sent = mysqli_fetch_row(sql_prepared("SELECT COUNT(*) FROM \`password_links\` WHERE \`email\`=?", $email))[0];
+		if ($sent < LINKS_PER_DAY)
+		{
+			// The database only keeps the fingerprint of the token: someone who reads it could not use it
+			$token = bin2hex(random_bytes(32));
+			$mysqli->begin_transaction(); // an e-mail that could not be sent does not count
+			sql_prepared("INSERT INTO \`password_links\` (\`uuid\`, \`email\`, \`token_hash\`, \`expires\`, \`created\`) VALUES (UUID(), ?, ?, NOW() + INTERVAL ".LINK_MINUTES." MINUTE, NOW())", $email, hash('sha256', $token));
+			// After the #, the token stays in the browser: it is written in no server log
+			if (!send_mail($email, $account ? MAIL_LINK : MAIL_UNKNOWN, setting('PASSWORD_URL').'#token='.$token)) http_reply(500, 'mail_not_sent');
+			$mysqli->commit();
+		}
+		http_reply(200);
+	}
+
+	//========================================================================
+	// 2. DOES THE LINK STILL WORK?
+	//========================================================================
+	if (!http_method('POST', 'token') || !is_string($_POST['token'])) http_reply(400, 'email_or_token_and_passwd_required');
+	// FOR UPDATE makes a second request with the same link wait: it will no longer find it
+	$mysqli->begin_transaction();
+	$link = mysqli_fetch_assoc(sql_prepared("SELECT \`email\` FROM \`password_links\` WHERE \`token_hash\`=? AND \`expires\`>NOW() FOR UPDATE", hash('sha256', $_POST['token'])));
+	$account = $link ? find_account($link['email']) : null;
+	if (!$account) http_reply(400, 'invalid_or_expired_link');
+	$_JSON['email'] = $account['email'];
+	if (!isset($_POST['passwd'])) http_reply(200);
+
+	//========================================================================
+	// 3. SAVE THE NEW PASSWORD. If it is refused, the link still works
+	//========================================================================
+	check_password($_POST['passwd'], 'passwd');
+	sql_update_prepared('citizens', $account['uuid'], array('passwd' => password_hash($_POST['passwd'], PASSWORD_BCRYPT)));
+	sql_prepared("UPDATE \`password_links\` SET \`expires\`=NOW() WHERE \`email\`=?", $account['email']); // this link and the others sent to the same address
+	$mysqli->commit();
+	// The owner must know, even if this e-mail fails the password has changed
+	if (!send_mail($account['email'], MAIL_CHANGED)) error_log('API '.MYSQL_BASE.' : mail_not_sent');
+	http_reply(200);
+} catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }
+`,
+
 'lib/setup.php': `<?php
 // PREPARE THE APIS, on the command line only
 //   php lib/setup.php keys                          makes a pair of keys for the tokens
@@ -2634,22 +2862,15 @@ switch ($argv[1] ?? '') {
 // Settings: SIGNUP_URL (the page that receives the link), MAIL_FROM (the sender), SIGNUP_FIELDS (other fields of citizens to fill in)
 define('MYSQL_BASE', getenv('ACCOUNTS_BASE') ?: 'club');
 include_once(__DIR__.'/init_api.php');
+include_once(__DIR__.'/mail.php');
 
 const LINK_HOURS = 24; // how long the link lasts
 const LINKS_PER_DAY = 3; // most e-mails sent to one address in 24 hours, so that this cannot be used to harass someone
-const PASSWD_MIN = 12; // characters
-const PASSWD_MAX = 72; // bytes: bcrypt ignores the rest
 
 const MAIL_NEW = array('Confirm your e-mail address',
 	"Hello,\\n\\nTo create your account, open this link and choose a password:\\n{link}\\n\\nIt works once, for ".LINK_HOURS." hours. If you did not ask for it, ignore this message: no account will be created.\\n");
 const MAIL_KNOWN = array('You already have an account',
-	"Hello,\\n\\nSomeone asked to create an account with this address, but it already has one. You can log in as usual.\\n\\nIf it was not you, ignore this message: nothing has changed.\\n");
-
-// Send the e-mail. To use another sending service, this is the only function to change
-function send_mail(string $email, array $message, string $link) {
-	$headers = array('From' => setting('MAIL_FROM'), 'Content-Type' => 'text/plain; charset=utf-8');
-	if (!mail($email, $message[0], str_replace('{link}', $link, $message[1]), $headers)) http_reply(500, 'mail_not_sent');
-}
+	"Hello,\\n\\nSomeone asked to create an account with this address, but it already has one. You can log in as usual. If you have forgotten your password, ask for a new one where you log in.\\n\\nIf it was not you, ignore this message: nothing has changed.\\n");
 
 function has_account(string $email): bool {
 	return mysqli_num_rows(sql_prepared("SELECT 1 FROM \`citizens\` WHERE \`email\`=? LIMIT 1", $email)) > 0;
@@ -2677,7 +2898,7 @@ try {
 		{
 			sql_prepared("INSERT INTO \`signups\` (\`uuid\`, \`email\`, \`token_hash\`, \`expires\`, \`created\`) VALUES (UUID(), ?, ?, NOW() + INTERVAL ".LINK_HOURS." HOUR, NOW())", $email, hash('sha256', $token));
 			// After the #, the token stays in the browser: it is written in no server log
-			send_mail($email, $known ? MAIL_KNOWN : MAIL_NEW, setting('SIGNUP_URL').'#token='.$token);
+			if (!send_mail($email, $known ? MAIL_KNOWN : MAIL_NEW, setting('SIGNUP_URL').'#token='.$token)) http_reply(500, 'mail_not_sent');
 		}
 		http_reply(200);
 	}
@@ -2686,8 +2907,7 @@ try {
 	// 2. CREATE THE ACCOUNT
 	//========================================================================
 	if (!http_method('POST', 'token') || !http_method('POST', 'passwd') || !is_string($_POST['token']) || !is_string($_POST['passwd'])) http_reply(400, 'email_or_token_and_passwd_required');
-	if (mb_strlen($_POST['passwd']) < PASSWD_MIN) http_reply(400, 'passwd_too_short');
-	if (strlen($_POST['passwd']) > PASSWD_MAX) http_reply(400, 'passwd_too_long');
+	check_password($_POST['passwd'], 'passwd');
 
 	// All or nothing: if the account is not created, http_reply cancels and the link stays valid.
 	// FOR UPDATE makes a second request with the same link wait: it will no longer find it

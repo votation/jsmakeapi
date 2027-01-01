@@ -41,6 +41,7 @@
 			<label>Password <input name="passwd" type="password" autocomplete="current-password" required></label>
 			<button>Log in</button>
 			<button type="button" id="passkey" hidden>Log in with a passkey</button>
+			<a href="password.html">Forgotten password?</a>
 			<span id="login_refusal" class="refusal" role="alert"></span>
 		</form>
 		<p id="account" hidden>Logged in: <b id="account_name"></b> <button id="logout">Log out</button></p>
@@ -53,6 +54,7 @@
 				<li>Load the files of <code>sql/</code> into MySQL, with phpMyAdmin for example.</li>
 				<li>Make the keys of the login tokens: <code>php lib/setup.php keys</code></li>
 				<li>Write these settings in the Apache configuration of the site, or for a test in a <code>.htaccess</code> file next to this page:<pre id="settings"></pre></li>
+				<li>So that people who forget their password receive a link, PHP must be able to send e-mails. Otherwise, remove the line <code>PASSWORD_URL</code>.</li>
 				<li>Prepare a first account: <code>php lib/setup.php account</code> writes the SQL to run. To make it an administrator, run this too:<pre id="admin_sql"></pre></li>
 				<li>If some fields hold photos or files: <code>php lib/setup.php files</code></li>
 				<li>Before going online, check the rights of every table, on a copy of the site with <code>API_ENV</code> set to <code>test</code>: <code>php lib/tests.php http://localhost/mysite</code></li>

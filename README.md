@@ -90,7 +90,7 @@ This version of the generator needs MySQL 8: MariaDB gives other names to `CHECK
 
 ## Run the API
 
-The archive holds the whole site: unzip it on the server, open its `index.html` and follow "Install". With the PHP version, copy the `lib/` folder of this repository (at least `messages.json`, `home.html` and `example.html`) into the site before generating, next to the folder of the API:
+The archive holds the whole site: unzip it on the server, open its `index.html` and follow "Install". With the PHP version, copy the `lib/` folder of this repository (at least `messages.json`, `home.html`, `password.html` and `example.html`) into the site before generating, next to the folder of the API:
 
 | File | Role |
 |---|---|
@@ -98,6 +98,8 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `lib/login.php` | login: e-mail and password in exchange for a signed token |
 | `lib/passkey.php` | login without a password, with a passkey: Touch ID, Face ID, Windows Hello, code of the phone |
 | `lib/signup.php` | sign-up: a link sent by e-mail, then the choice of a password |
+| `lib/password.php`, `lib/password.html` | forgotten password: a link sent by e-mail, then the choice of a new one. The generator writes the page as `password.html`, next to `index.html` |
+| `lib/mail.php` | sends these e-mails: the only file to change to use another sending service |
 | `lib/crop.js` | crop and reduce a photo in the page, before sending it. `lib/common.js` loads it when a field needs it. It also works alone: `cropPhoto(element, file, {width: 600, height: 600})` gives the new file |
 | `lib/choice.js`, `lib/choice.css` | a row of buttons to choose one of a few values, and a field facing its label on one line. Load both in your page, before `lib/common.js`. They also work alone: `choiceRow([{value: 0, text: 'None'}, {value: 1, text: 'Read'}], {value: 1, required: true})` is used like a `<select>` |
 | `lib/common.js` | shared functions of the pages: `callApi`, `login`, `showList`, `showRecord`, `showForm`, `checkRecord` |
@@ -118,7 +120,8 @@ The archive holds the whole site: unzip it on the server, open its `index.html` 
 | `ACCOUNTS_BASE` | database that contains `citizens`, for `login.php` (`club` by default) |
 | `PASSKEY_ORIGINS` | address of the site, for the passkeys: `https://www.example.org`. Several are separated by commas |
 | `SIGNUP_URL` | page that receives the sign-up link, for example `https://www.example.org/signup.html` |
-| `MAIL_FROM` | sender of the sign-up e-mails |
+| `PASSWORD_URL` | page that receives the link of a forgotten password, for example `https://www.example.org/password.html` |
+| `MAIL_FROM` | sender of these e-mails |
 | `SIGNUP_FIELDS` | other fields of `citizens` to fill in at sign-up, separated by commas (`username` by default) |
 | `UPLOAD_DIR` | folder of the files received (`files`, next to `lib/`, by default) |
 | `UPLOAD_MAX_MB`, `UPLOADS_PER_DAY` | size of a file (10 by default), number of files per account and per day (50 by default) |
@@ -134,6 +137,11 @@ The generated API works with MySQL 8 and with MariaDB (tested with 10.11), which
 To receive files, run `php lib/setup.php files`, let the web server write in this folder, and give both addresses to the page: `const FILES = {upload: 'lib/upload.php', folder: 'files'};`. This needs the PHP modules `gd`, `exif`, `fileinfo` and `zip`. PHP refuses files above 2 MB by default: raise `upload_max_filesize` and `post_max_size`. Only accounts can send files. Each file gets a random name, its content is checked, and photos are written again, which removes the place where they were taken. **Anyone who has the address of a file can open it**: do not store secret documents this way.
 
 Sign-up needs the `signups` table of `example/club.sql`, and PHP must be able to send e-mails with `mail()`. `example/signup.html` shows the page. The link works once, for 24 hours. The answer is the same when the address already has an account: only its owner learns it, by e-mail. Also close direct adding in `citizens` and editing of the address, as in `cfg/site.example.jsonc`.
+
+For a forgotten password, `password.html` asks for the address, then receives the link. This needs the `password_links` table of `example/club.sql` (if your database already exists, copy this `CREATE TABLE` from there), `mail()`, and the settings `PASSWORD_URL` and `MAIL_FROM`. The link works once, for 60 minutes, and the database only keeps its fingerprint. At most 3 e-mails are sent to one address in 24 hours. Like sign-up, the answer is the same whether the address is known or not, and the owner of the account receives an e-mail when the password has changed. Two things to know:
+
+- someone already logged in stays logged in until their token ends, one day at most, and passkeys still work;
+- a logged-in account can also change its password through the API, without giving the old one. To allow only the link, except for administrators, add `passwd` to the `admin_fields` of `citizens` in `cfg/site.jsonc`.
 
 With a passkey, people log in with their finger, their face or the code of their device. The private key never leaves the device: the database only keeps the public key, and a fake site cannot use it. People first log in with their password, then add a passkey: `showPasskeys('node', 'lib/passkey.php')` shows their keys and the button, `loginWithPasskey('lib/passkey.php', callback)` logs in. The home page and the example pages have both. This needs:
 
@@ -203,7 +211,7 @@ Without the `CHECK`, the form offers the named values, but the API accepts any n
 
 Separate several words with a bar: `[PUBLIC|MULTILNG]`.
 
-Some names are fixed: every table has the fields `uuid`, `created`, `created_by`, `updated` and `updated_by`, and a plural name whose last letter is removed for the singular (`outings`, `outing`). Accounts are in `citizens`. A `citizen_uuid` field names the owner of a record: only the owner can edit or delete it. The tables `logs`, `datalogs` and `signups` are ignored: the shared functions record calls, changes and pending sign-ups in them.
+Some names are fixed: every table has the fields `uuid`, `created`, `created_by`, `updated` and `updated_by`, and a plural name whose last letter is removed for the singular (`outings`, `outing`). Accounts are in `citizens`. A `citizen_uuid` field names the owner of a record: only the owner can edit or delete it. The tables `logs`, `datalogs`, `signups`, `password_links`, `passkeys` and `passkey_challenges` are ignored: the shared functions fill them.
 
 The lengths, types, `ENUM`, foreign keys and `CHECK` of MySQL become checks in the API, and in the forms of the page, which explain each mistake before anything is sent. Two kinds of `CHECK` are understood:
 
@@ -285,7 +293,7 @@ A line starting with `// ON HOLD` leaves the block out. If a block has a syntax 
 
 ## What is still missing
 
-- Resetting a forgotten password, and changing the e-mail address with a check.
+- Changing the e-mail address with a check.
 - Deleting the files that no record uses any more.
 - Choosing the name of the accounts table, always `citizens` today.
 
