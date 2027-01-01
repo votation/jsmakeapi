@@ -4,9 +4,11 @@ let OVERVIEW = []; // filled by page.js
 // OVERVIEW OF THE TABLES AND METHODS
 // OVERVIEW comes from the generator: one line per table, with who can call each method and the code blocks written by hand
 //========================================================================
-const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)'};
+const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)', summary:'Summary (GET)'};
 const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin'};
 const HOOKS = {A:'before the checks', B:'before the SQL', C:'after the SQL'};
+const AUDIENCES = {A:'for visitors', B:'for logged-in accounts', C:'for administrators'}; // in the summary, each block answers someone else
+const hookText = (method, hook) => T(((method == 'summary') ? AUDIENCES : HOOKS)[hook]);
 const STATES = {integrated:'✓ integrated', waiting:'… on hold', error:'✕ syntax error'};
 
 // CREATE AN HTML ELEMENT with a text (never read as HTML) and a class
@@ -62,7 +64,7 @@ function overviewTable() {
 		{
 			base = row.base;
 			const server = overviewNode(overviewNode(table, 'tr', '', 'server'), 'td', T`${base} (${rows.filter(other => other.base == base).length} table(s))`);
-			server.colSpan = 10;
+			server.colSpan = 11;
 		}
 		const line = overviewNode(table, 'tr');
 		overviewNode(line, 'td', row.table).title = row.comment;
@@ -91,7 +93,7 @@ function overviewDetail(row, method) {
 	for (const hook in HOOKS)
 	{
 		const code = row.codes[method]?.[hook];
-		overviewNode(detail, 'h3', hook + ', ' + HOOKS[hook] + ': ' + (code ? STATES[code.state] : 'empty'));
+		overviewNode(detail, 'h3', hook + ', ' + hookText(method, hook) + ': ' + (code ? STATES[code.state] : 'empty'));
 		overviewNode(detail, 'div', 'codecustom/' + row.base + '_' + row.table + '_' + method + '_' + hook + '.php');
 		if (code?.error) overviewNode(detail, 'b', code.error);
 		if (code) overviewNode(detail, 'pre', code.code);

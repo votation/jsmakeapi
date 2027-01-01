@@ -936,7 +936,8 @@ const EXPLORER_METHODS = {
 	post: ['Add (POST)', ''],
 	put: ['Edit (PUT)', 'Open the form'],
 	delete: ['Delete (DELETE)', 'Delete'],
-	count: ['Count (GET)', 'Count']
+	count: ['Count (GET)', 'Count'],
+	summary: ['Summary (GET)', 'Read'] // its content is written in the code blocks: see codecustom/
 };
 // A disabled method has no function in generated.js. count has none at all: it is called by its address
 const hasMethod = (key, method) => (method == 'count') || (typeof window[method + key] == 'function');
@@ -1884,6 +1885,7 @@ try {
 		"{table}_uuid_missing": "“{table}”: the identifier of the record is missing.",
 		"{table}_uuid_malformed": "“{table}”: this is not the identifier of a record.",
 		"{table}_uuid_not_found": "“{table}”: this record does not exist.",
+		"no_summary_of_{table}": "“{table}”: there is no summary yet.",
 		"no_{record}_deleted": "Nothing was deleted: “{record}”.",
 		"permission_denied_to_get_{table}": "You may not read this record: “{table}”.",
 		"permission_denied_to_read_{table}": "You may not read “{table}”.",
@@ -2019,6 +2021,7 @@ try {
 		"{table}_uuid_missing": "« {table} » : il manque l'identifiant de la fiche.",
 		"{table}_uuid_malformed": "« {table} » : ce n'est pas l'identifiant d'une fiche.",
 		"{table}_uuid_not_found": "« {table} » : cette fiche n'existe pas.",
+		"no_summary_of_{table}": "« {table} » : il n'y a pas encore de résumé.",
 		"no_{record}_deleted": "Rien n'a été supprimé : « {record} ».",
 		"permission_denied_to_get_{table}": "Vous ne pouvez pas lire cette fiche : « {table} ».",
 		"permission_denied_to_read_{table}": "Vous ne pouvez pas lire « {table} ».",

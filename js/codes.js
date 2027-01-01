@@ -30,7 +30,8 @@ function codeHelp(row, method, hook) {
 		get: hook == 'C' ? T`$_JSON['${row.table.slice(0, -1)}']: the record, before it is sent back` : uuid,
 		my: hook == 'C' ? found : T`$_CITIZEN['uuid']: the account`,
 		search: hook == 'C' ? found : T`$_GET['...']: the criteria received`,
-		delete: hook == 'C' ? T`${one}['uuid']: the record that has just been deleted` : uuid
+		delete: hook == 'C' ? T`${one}['uuid']: the record that has just been deleted` : uuid,
+		summary: T`$_JSON['...'] = ...: what you send. Without code, the answer is a 404 refusal`
 	}[method];
 }
 
@@ -40,10 +41,12 @@ function drawCodeEditor(detail, row, method) {
 	for (const hook in HOOKS)
 	{
 		const file = codeFile(row.base, row.table, method, hook);
-		const head = node(detail, 'h3', `${hook}, ${T(HOOKS[hook])} `);
+		const head = node(detail, 'h3', `${hook}, ${hookText(method, hook)} `);
 		const state = node(head, 'span', '', {className: 'code_state'});
 		node(detail, 'p', codeHelp(row, method, hook), {className: 'note'});
-		const editor = node(detail, 'textarea', '', {value: codeText(file), spellcheck: false, title: file});
+		// An empty block of the summary shows its examples. They only become a code block once they are changed
+		const example = (method == 'summary') ? row.examples[hook] : '';
+		const editor = node(detail, 'textarea', '', {value: codeText(file) || example, spellcheck: false, title: file});
 		const error = node(detail, 'p', '', {className: 'warning'});
 		const holdLabel = node(detail, 'label');
 		const hold = node(holdLabel, 'input', '', {type: 'checkbox'});
@@ -51,14 +54,17 @@ function drawCodeEditor(detail, row, method) {
 
 		const show = () => {
 			const code = OVERVIEW.find(other => (other.base == row.base) && (other.table == row.table))?.codes[method]?.[hook];
-			state.textContent = code ? T(STATES[code.state]) : T('empty');
+			state.textContent = code ? T(STATES[code.state]) : (example ? T('example, not active') : T('empty'));
 			state.className = `code_state ${code?.state ?? ''}`;
 			error.textContent = code?.error ?? '';
 			hold.checked = code?.state == 'waiting';
 			hold.disabled = !code;
-			editor.rows = Math.max(5, Math.min(30, editor.value.split('\n').length + 1));
+			editor.rows = Math.max(5, Math.min(30, editor.value.split('\n').reduce((rows, line) => rows + Math.ceil((line.length + 1) / 90), 1))); // a long line takes several rows
 		};
-		editor.oninput = () => { setCode(file, editor.value.trimEnd()); };
+		editor.oninput = () => {
+			const text = editor.value.trimEnd();
+			setCode(file, (text == example) ? '' : text);
+		};
 		editor.onchange = () => { generateProject(); show(); };
 		editor.onkeydown = event => insertTab(event, editor);
 		hold.onchange = () => {
@@ -99,7 +105,7 @@ function mayLoseCodes() {
 const renameCodes = (base, oldTable, newTable) => moveCodes(base, oldTable, base, newTable);
 
 function moveCodes(oldBase, oldTable, base, newTable) {
-	const pattern = new RegExp(`^codecustom/${oldBase}_${oldTable}_(search|get|my|post|put|delete)_([ABC])\\.php$`);
+	const pattern = new RegExp(`^codecustom/${oldBase}_${oldTable}_(search|get|my|post|put|delete|summary)_([ABC])\\.php$`);
 	let count = 0;
 	for (const file of Object.keys(project.codes))
 	{

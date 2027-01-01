@@ -168,7 +168,7 @@ function customcode(string $_B, string $_T, string $method, string $hook) {
 	$code = is_file("./".$file) ? file_get_contents("./".$file) : '';
 	$code = str_replace("\r\n", "\n", $code);
 	$code = rtrim(preg_replace(array('/^\s*<\?php[ \t]*\n?/', '/\?>\s*$/'), '', $code));
-	if ($code == '') return '';
+	if (($code == '') || (($method == 'summary') && issummaryexample($code))) return '';
 
 	$state = 'integrated';
 	$error = '';
@@ -183,6 +183,89 @@ function customcode(string $_B, string $_T, string $method, string $hook) {
 		}
 	$CUSTOMCODES[$_B][$_T][$method][$hook] = array('state' => $state, 'error' => $error, 'code' => $code);
 	return ($state == 'integrated') ? "	// Start of ".$file."\n".$code."\n	// End of ".$file."\n" : '';
+}
+
+// THE SUMMARY: has the example been left as it is? Comments do nothing, and the refusal is written anyway
+function issummaryexample(string $code): bool {
+	return (bool)preg_match("/^(http_reply\(404, 'no_summary_of_\w+'\);)?\z/", trim(preg_replace('/\/\/.*$/m', '', $code)));
+}
+
+// The SQL condition for a record to be visible to all, or ''
+function sqlvisible(string $_B, string $_T): string {
+	global $SQL, $ONLINE_FIELDS, $VISITOR_TABLES;
+	$field = ($ONLINE_FIELDS[$_B][$_T] ?? (($SQL[$_B][$_T]['MODE'] == 'PUBLISHED') ? 'published' : '')) ?: ($VISITOR_TABLES[$_B][$_T] ?? '');
+	if (isset($SQL[$_B][$_T]['FIELDS'][$field])) return "`".$field."` IS NOT NULL";
+	return (($_T == 'citizens') && isset($SQL[$_B][$_T]['FIELDS']['disabled'])) ? "`disabled` IS NULL" : '';
+}
+
+// THE EXAMPLE GIVEN IN EACH BLOCK OF THE SUMMARY: a refusal, then ready-made queries in comments, chosen from the type and the fields of the table
+function summaryexample(string $_B, string $_T, string $hook): string {
+	global $SQL;
+	$type = $SQL[$_B][$_T]['MODE'];
+	$visible = sqlvisible($_B, $_T);
+	$where = fn(...$conditions) => array_filter($conditions) ? " WHERE ".implode(" AND ", array_filter($conditions)) : "";
+	$number = fn($title, $name, $sql, $values = '') => "	// ".$title."\n	//\$_JSON['".$name."'] = mysqli_fetch_row(sql_prepared(\"".$sql."\"".$values."))[0];\n";
+	$list = fn($title, $name, $sql, $values = '') => "	// ".$title."\n	//\$_JSON['".$name."'] = mysqli_fetch_all(sql_prepared(\"".$sql."\"".$values."), MYSQLI_ASSOC);\n";
+	$me = ", \$_CITIZEN['uuid']";
+
+	// A field with a list of choices, a field that points to another table, the field that says whose record it is
+	$fields = array_filter($SQL[$_B][$_T]['FIELDS'], fn($info) => !isset($info['SECRET']));
+	$choice = array_key_first(array_filter($fields, fn($info) => isset($info['ENUM'])));
+	$link = array_key_first(array_filter($fields, fn($info, $field) => isset($info['REFERENCE']) && !str_starts_with($field, 'citizen_uuid'), ARRAY_FILTER_USE_BOTH));
+	$mine = $SQL[$_B][$_T]['MY'][0] ?? '';
+	// The first table that points to this one, and by which field
+	$user = $user_link = $user_mine = $user_visible = '';
+	foreach ($SQL[$_B] as $other => $schema)
+	{
+		$user_link = array_key_first(array_filter($schema['FIELDS'], fn($info) => (($info['REFERENCE'] ?? '') == $_B.".".$_T.".uuid") && !isset($info['SECRET'])));
+		if (!$user_link || ($other == $_T) || in_array($schema['MODE'], array('ADMIN', 'PERSONAL'))) continue;
+		$user = $other;
+		$user_mine = $schema['MY'][0] ?? '';
+		$user_visible = sqlvisible($_B, $user);
+		break;
+	}
+
+	$code = "	http_reply(404, 'no_summary_of_".$_T."'); // to send a summary: delete this line, then the // before one of the examples\n";
+	if ($hook == 'A')
+	{
+		$code .= "	// Sent to VISITORS without an account: only what everyone may know. What you put in \$_JSON is sent\n";
+		if ($type == 'ADMIN') return $code."	// This table is reserved for administrators: keep this refusal, unless you have a good reason";
+		$code .= $number("How many records?", 'number', "SELECT COUNT(*) FROM `".$_T."`".$where($visible));
+		// A group of one or two people would say who they are
+		if ($choice) $code .= $list("How many for each ".$choice."?".(($type == 'PERSONAL') ? " Groups of less than 5 people are left out: they would be recognized" : ""), 'by_'.$choice,
+			"SELECT `".$choice."`, COUNT(*) AS `number` FROM `".$_T."`".$where($visible)." GROUP BY `".$choice."`".(($type == 'PERSONAL') ? " HAVING COUNT(*) >= 5" : ""));
+		if ($type == 'PUBLISHED') $code .= $number("When was the last one published?", 'last', "SELECT MAX(`published`) FROM `".$_T."`");
+		if ($type == 'READONLY') $code .= $number("When did this table change for the last time?", 'last', "SELECT MAX(COALESCE(`updated`, `created`)) FROM `".$_T."`".$where($visible));
+		// Not for the accounts: it would show what each one does
+		if ($user && ($_T != 'citizens')) $code .= $list("How many ".$user." for each record?", $user, "SELECT `".$user_link."`, COUNT(*) AS `number` FROM `".$user."`".$where($user_visible)." GROUP BY `".$user_link."`");
+	}
+	if ($hook == 'B')
+	{
+		$code .= "	// Sent to LOGGED-IN ACCOUNTS: \$_CITIZEN['uuid'] is the one who asks. What you put in \$_JSON is sent\n";
+		if ($mine) $code .= $number("How many are mine?", 'mine', "SELECT COUNT(*) FROM `".$_T."` WHERE `".$mine."`=?", $me);
+		if ($type == 'ADMIN') return $code."	// This table is reserved for administrators: keep this refusal, unless you have a good reason";
+		if ($mine && $link) $code .= $number("How many other accounts have the same ".$link." as me?", 'like_me',
+			"SELECT COUNT(DISTINCT other.`".$mine."`) FROM `".$_T."` me JOIN `".$_T."` other ON other.`".$link."`=me.`".$link."` WHERE me.`".$mine."`=? AND other.`".$mine."`<>me.`".$mine."`".($visible ? " AND other.".$visible : ""), $me);
+		if ($user_mine && ($_T == 'citizens')) $code .= $number("How many ".$user." are mine?", $user, "SELECT COUNT(*) FROM `".$user."` WHERE `".$user_link."`=?", $me);
+		else if ($user_mine)
+		{
+			$code .= $list("How many of my ".$user." for each record?", 'my_'.$user, "SELECT `".$user_link."`, COUNT(*) AS `number` FROM `".$user."` WHERE `".$user_mine."`=? GROUP BY `".$user_link."`", $me);
+			$code .= $list("How many other accounts chose the same records as me?", 'same_choices',
+				"SELECT me.`".$user_link."`, COUNT(DISTINCT other.`".$user_mine."`) AS `number` FROM `".$user."` me JOIN `".$user."` other ON other.`".$user_link."`=me.`".$user_link."` WHERE me.`".$user_mine."`=? AND other.`".$user_mine."`<>me.`".$user_mine."`".($user_visible ? " AND other.".$user_visible : "")." GROUP BY me.`".$user_link."`", $me);
+		}
+		$code .= $number("How many new ones in the last 30 days?", 'new', "SELECT COUNT(*) FROM `".$_T."`".$where($visible, "`created` > NOW() - INTERVAL 30 DAY"));
+	}
+	if ($hook == 'C')
+	{
+		$code .= "	// Sent to the ADMINISTRATORS of this table: what has to be watched. What you put in \$_JSON is sent\n";
+		$code .= $list("How many new ones on each of the last 30 days?", 'new_by_day', "SELECT DATE(`created`) AS `day`, COUNT(*) AS `number` FROM `".$_T."` WHERE `created` > NOW() - INTERVAL 30 DAY GROUP BY DATE(`created`) ORDER BY DATE(`created`)");
+		if ($visible) $code .= $number(($_T == 'citizens') ? "How many paused accounts?" : "How many are not online yet?", 'hidden', "SELECT COUNT(*) FROM `".$_T."` WHERE NOT (".$visible.")");
+		if ($type == 'PUBLIC') $code .= $list("Who added the most in the last 24 hours? Everyone can add here: watch for abuse", 'most_active', "SELECT `created_by`, COUNT(*) AS `number` FROM `".$_T."` WHERE `created` > NOW() - INTERVAL 1 DAY GROUP BY `created_by` ORDER BY `number` DESC LIMIT 10");
+		if ($type == 'NODELETE') $code .= $number("How many are more than one year old? Nobody can delete them, so this table only grows", 'old', "SELECT COUNT(*) FROM `".$_T."` WHERE `created` < NOW() - INTERVAL 1 YEAR");
+		if ($user) $code .= $number("How many have no ".$user."?", 'unused', "SELECT COUNT(*) FROM `".$_T."` WHERE NOT EXISTS (SELECT 1 FROM `".$user."` WHERE `".$user."`.`".$user_link."`=`".$_T."`.`uuid`)");
+		$code .= $list("What has been refused in the last 7 days?", 'refusals', "SELECT `error`, COUNT(*) AS `number` FROM `logs` WHERE `http_code`>=400 AND `api_action` REGEXP '/(".substr($_T, 0, -1)."|".$_T.")(/|$)' AND `created` > NOW() - INTERVAL 7 DAY GROUP BY `error` ORDER BY `number` DESC");
+	}
+	return rtrim($code);
 }
 
 // THE TEXTS OF THE PAGES, one file per language: lib/lang/en.js, lib/lang/fr.js... The same as js/write_texts.js
@@ -949,6 +1032,22 @@ foreach ($_DATABASES as $_B)
 		$PHPBACKEND .= methodcomment($_B, $_T, 'count', '*/');
 
 		//========================================================================
+		// SUMMARY: free content, chosen by three code blocks. A = visitors, B = logged-in accounts, C = administrators of the table
+		//========================================================================
+		$block = fn($hook) => customcode($_B, $_T, 'summary', $hook) ?: "	http_reply(404, 'no_summary_of_".$_T."');\n";
+		$PHPBACKEND .= "//========================================================================\n";
+		$PHPBACKEND .= "// SUMMARY OF ".$_TABLES_UP.", for the person who asks ".$SQL[$_B][$_T]['COMMENT']."\n";
+		$PHPBACKEND .= "//========================================================================\n";
+		$PHPBACKEND .= methodcomment($_B, $_T, 'summary', '/*');
+		$PHPBACKEND .= "if (http_method('GET', 'summary_".$_T."')) try {\n";
+		$PHPBACKEND .= "	if ((\$_ADMINISTRATOR['table_".$_T."'] ?? 0) >= 1) // an administrator of this table\n	{\n".$block('C')."	}\n";
+		$PHPBACKEND .= "	else if (isset(\$_CITIZEN['uuid'])) // a logged-in account\n	{\n".$block('B')."	}\n";
+		$PHPBACKEND .= "	else // a visitor\n	{\n".$block('A')."	}\n";
+		$PHPBACKEND .= "	http_reply(200);\n";
+		$PHPBACKEND .= "} catch (Throwable \$e) { http_reply(500, \"L\".\$e->getLine().\":\".\$e); }\n\n";
+		$PHPBACKEND .= methodcomment($_B, $_T, 'summary', '*/');
+
+		//========================================================================
 		// METHODES GET BY UUID
 		//========================================================================
 		$PHPBACKEND .= "//========================================================================\n";
@@ -1071,7 +1170,8 @@ foreach ($_DATABASES as $_B)
 				'post' => $writtable_by_citizen ? 'citizen' : 'admin',
 				'put' => ($writtable_by_citizen && ($parties || $has_owner || ($_T == 'citizens'))) ? 'owner' : 'admin',
 				'delete' => ($deletable_by_citizen && $has_owner) ? 'owner' : 'admin',
-				'count' => 'visitor'),
+				'count' => 'visitor',
+				'summary' => 'visitor'),
 			'disabled' => $DISABLED_METHODS[$_B][$_T] ?? array(),
 			'codes' => $CUSTOMCODES[$_B][$_T] ?? (object)array());
 
@@ -1097,6 +1197,7 @@ foreach ($_DATABASES as $_B)
 			$URLREWRITE .= "RewriteRule ^apiV1/".$_method."/".$_names."/?\$ api_json.php?_method=".$_method." [QSA,L]\n";
 		}
 		$URLREWRITE .= "RewriteRule ^apiV1/count/".$_names."/?\$ api_json.php?_method=get&count_".$_T."=1 [QSA,L]\n";
+		$URLREWRITE .= "RewriteRule ^apiV1/summary/".$_names."/?\$ api_json.php?_method=get&summary_".$_T."=1 [QSA,L]\n";
 		$URLREWRITE .= "RewriteRule ^apiV1/search/".$_names."/?\$ api_json.php?_method=get&".$_T."=1 [QSA,L]\n";
 
 		//========================================================================
@@ -1131,10 +1232,10 @@ foreach ($_DATABASES as $_B)
 			if (!is_file("./".folder($_B)."/init_api.php"))
 				makefile("./".folder($_B)."/init_api.php", "<?php\n// Created by the first run of the generator, never rewritten after that\ndefine('MYSQL_BASE', '".$_B."');\ninclude_once(dirname(__DIR__, ".count(explode('/', folder($_B))).").'/lib/init_api.php');\n");
 		
-			foreach (array('post','put','get','my','delete','search') as $method)
+			foreach (array('post','put','get','my','delete','search','summary') as $method)
 				foreach (array('A','B','C') as $hook) // Before the checks, between the checks and the SQL, after the SQL
 					if (!is_file("./codecustom/".$_B."_".$_T."_".$method."_".$hook.".php"))
-						makefile("./codecustom/".$_B."_".$_T."_".$method."_".$hook.".php", "<?php\n");
+						makefile("./codecustom/".$_B."_".$_T."_".$method."_".$hook.".php", "<?php\n".(($method == 'summary') ? summaryexample($_B, $_T, $hook)."\n" : ""));
 		}
 
 		//========================================================================
@@ -1232,6 +1333,11 @@ foreach ($_DATABASES as $_B)
 		$method['security'][] = array("JWTAuth" => array());
 		$method['responses'] = array("200" => array("\$ref" => "#/components/responses/IntegerResponse"), "400" => array("\$ref" => "#/components/responses/ValidationExceptionResponse"), "500" => array("\$ref" => "#/components/responses/ExceptionResponse"));
 		$OPENAPIJSON[$_B]["paths"]["/count/".$_table]["get"] = $method;
+
+		// DOC OPENAPI JSON METHOD SUMMARY. Free content: nobody knows it in advance
+		$method['summary'] = "Summary of ".$_T.", for the person who asks ".$SQL[$_B][$_T]['COMMENT'];
+		$method['responses']["200"] = array("description" => "Free content: see the code blocks of this method", "content" => array("application/json" => array("schema" => array("type" => "object"))));
+		$OPENAPIJSON[$_B]["paths"]["/summary/".$_table]["get"] = $method;
 
 		// DOC OPENAPI JSON METHODE DELETE BY UUID
 		$method = array();
@@ -1340,6 +1446,7 @@ EOD;
 		$calls[] = array('DELETE A RECORD BY ITS UUID', 'delete', 'DELETE', 'delete', $deletable_by_citizen ? 0 : 4, 'delete');
 		$calls[] = array('GET A RECORD BY ITS UUID', 'get', 'GET', 'get', $readable_by_citizen ? 0 : 1, 'read');
 		$calls[] = array('SEARCH RECORDS', 'search', 'GET', 'search', $readable_by_citizen ? 0 : 1, 'read');
+		$calls[] = array('SUMMARY FOR THE PERSON WHO ASKS', 'summary', 'GET', 'summary', 0, '');
 		foreach ($calls as list($what, $prefix, $method, $path, $level, $action))
 		{
 			if (in_array($prefix, $DISABLED_METHODS[$_B][$_T] ?? array())) continue; // method disabled: no function
@@ -1410,7 +1517,7 @@ makefile("./".$_JS_FILE, $JAVASCRIPT);
 $refusals = array();
 foreach (glob("./codecustom/*.php") as $filename)
 	if (preg_match_all('/http_reply\(\s*\d+\s*,\s*([\'"])(\w+)\1/', file_get_contents($filename), $found))
-		foreach ($found[2] as $identifier) $refusals[] = array($identifier, readablename($identifier), '');
+		foreach (preg_grep('/^no_summary_of_/', $found[2], PREG_GREP_INVERT) as $identifier) $refusals[] = array($identifier, readablename($identifier), '');
 $TEXT_GROUPS['Refusals of your code blocks'] = $refusals;
 foreach ($TEXT_LANGUAGES as $language)
 {
@@ -1462,9 +1569,11 @@ echo <<<'EOD'
 // OVERVIEW OF THE TABLES AND METHODS
 // OVERVIEW comes from the generator: one line per table, with who can call each method and the code blocks written by hand
 //========================================================================
-const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)'};
+const METHODS = {search:'Search (GET)', get:'Read one (GET)', my:'My records (GET)', post:'Add (POST)', put:'Edit (PUT)', delete:'Delete (DELETE)', count:'Count (GET)', summary:'Summary (GET)'};
 const ACCESS = {visitor:'visitor', citizen:'account', owner:'own records', admin:'admin'};
 const HOOKS = {A:'before the checks', B:'before the SQL', C:'after the SQL'};
+const AUDIENCES = {A:'for visitors', B:'for logged-in accounts', C:'for administrators'}; // in the summary, each block answers someone else
+const hookText = (method, hook) => T(((method == 'summary') ? AUDIENCES : HOOKS)[hook]);
 const STATES = {integrated:'✓ integrated', waiting:'… on hold', error:'✕ syntax error'};
 
 // CREATE AN HTML ELEMENT with a text (never read as HTML) and a class
@@ -1520,7 +1629,7 @@ function overviewTable() {
 		{
 			base = row.base;
 			const server = overviewNode(overviewNode(table, 'tr', '', 'server'), 'td', T`${base} (${rows.filter(other => other.base == base).length} table(s))`);
-			server.colSpan = 10;
+			server.colSpan = 11;
 		}
 		const line = overviewNode(table, 'tr');
 		overviewNode(line, 'td', row.table).title = row.comment;
@@ -1549,7 +1658,7 @@ function overviewDetail(row, method) {
 	for (const hook in HOOKS)
 	{
 		const code = row.codes[method]?.[hook];
-		overviewNode(detail, 'h3', hook + ', ' + HOOKS[hook] + ': ' + (code ? STATES[code.state] : 'empty'));
+		overviewNode(detail, 'h3', hook + ', ' + hookText(method, hook) + ': ' + (code ? STATES[code.state] : 'empty'));
 		overviewNode(detail, 'div', 'codecustom/' + row.base + '_' + row.table + '_' + method + '_' + hook + '.php');
 		if (code?.error) overviewNode(detail, 'b', code.error);
 		if (code) overviewNode(detail, 'pre', code.code);

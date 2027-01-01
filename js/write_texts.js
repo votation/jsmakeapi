@@ -24,7 +24,7 @@ function textGroups(tables, codes) {
 		return {title: `${table} (server ${base})`, texts};
 	});
 	// The refusals of your own code: http_reply(400, "outings_day_too_soon")
-	const refusals = Object.keys(codes).sort().flatMap(name => [...codes[name].matchAll(/http_reply\(\s*\d+\s*,\s*(['"])(\w+)\1/g)].map(found => found[2]));
+	const refusals = Object.keys(codes).sort().flatMap(name => [...codes[name].matchAll(/http_reply\(\s*\d+\s*,\s*(['"])(\w+)\1/g)].map(found => found[2])).filter(name => !name.startsWith('no_summary_of_'));
 	return [...groups, {title: 'Refusals of your code blocks', texts: refusals.map(name => [name, readableName(name), ''])}];
 }
 

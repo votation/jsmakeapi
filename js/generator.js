@@ -209,13 +209,13 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 			bodies.push(phpTable(t));
 			openApiTable(t, openapi);
 			js += jsTable(t);
-			overview.push(overviewRow(t, folder(base)));
+			overview.push(overviewRow(t, folder(base), tables));
 			if (firstRun)
-				for (const method of ['post', 'put', 'get', 'my', 'delete', 'search'])
+				for (const method of ['post', 'put', 'get', 'my', 'delete', 'search', 'summary'])
 					for (const hook of ['A', 'B', 'C'])
 					{
 						const name = `codecustom/${base}_${t.table}_${method}_${hook}.php`;
-						if (!(name in codes)) files.push({name, text: '<?php\n'});
+						if (!(name in codes)) files.push({name, text: (method == 'summary') ? `<?php\n${summaryExample(t, hook, tables)}\n` : '<?php\n'});
 					}
 		}
 
@@ -249,7 +249,7 @@ function generate({bases, site, responses, extraPaths = {}, codes = {}, texts = 
 }
 
 // ONE LINE OF THE OVERVIEW: who can call each method (same conditions as in write_php.js)
-function overviewRow(t, folder) {
+function overviewRow(t, folder, sisters) {
 	const hasOwner = !!t.schema.FIELDS.citizen_uuid;
 	const reader = t.readableByVisitor ? 'visitor' : (t.readableByCitizen ? 'citizen' : 'admin');
 	return {
@@ -263,8 +263,10 @@ function overviewRow(t, folder) {
 			post: t.writtableByCitizen ? 'citizen' : 'admin',
 			put: (t.writtableByCitizen && (t.rule('party_fields') || hasOwner || (t.table == 'citizens'))) ? 'owner' : 'admin',
 			delete: (t.deletableByCitizen && hasOwner) ? 'owner' : 'admin',
-			count: 'visitor'
+			count: 'visitor',
+			summary: 'visitor'
 		},
+		examples: Object.fromEntries(['A', 'B', 'C'].map(hook => [hook, summaryExample(t, hook, sisters)])), // of the summary, shown by codes.js
 		disabled: t.disabled,
 		codes: t.customs
 	};

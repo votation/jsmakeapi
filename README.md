@@ -10,7 +10,7 @@ Watch the 3-minute tutorial: [in English](https://youtu.be/RMht0flPE3E), [in Fre
 
 From the structure of your MySQL databases, this generator writes:
 
-- one **PHP API** per database (`api_json.php`), with add, edit, delete, read, search and count for every table;
+- one **PHP API** per database (`api_json.php`), with add, edit, delete, read, search and count for every table, and a free summary that you write;
 - the **`.htaccess`** that gives simple addresses: `/apiV1/get/outing/<uuid>/`;
 - the **OpenAPI documentation** (`openapi.json`), and a page that shows it (`index.html`, which reads the same content in `openapi.js`);
 - a **home page** (`index.html`), to read the documentation, try each method with a real form and copy the example code. It is written the first time only, and explains how to install the site;
@@ -222,6 +222,14 @@ The first run, with `FILES`, creates empty files in `codecustom/`, three per met
 - `A`: before the checks;
 - `B`: after the checks, before the SQL;
 - `C`: after the SQL, before the answer.
+
+The `summary` method is different: the generator writes no content for it, its three blocks are yours. Each one answers someone else:
+
+- `A`: visitors without an account, for example how many records there are;
+- `B`: logged-in accounts, for example how many other people share their choices;
+- `C`: administrators of the table, for example what was refused this week.
+
+Until you write them, the API answers `404`. Each block comes with queries made for your table, in comments. They depend on its type and its fields: last publication for a `[PUBLISHED]` table, no group of less than 5 people for a `[PERSONAL]` one, who adds the most for a `[PUBLIC]` one, nothing for visitors in an `[ADMIN]` one. To use one: delete the first line, then the `//` before the one you want. In a page: `summaryclub_outings({}, answer => ...)`.
 
 In the browser, open a method in the overview (or "Write the code of its methods" in the panel of a table) and write each block there. It is saved at each key pressed, in this browser only. **This is the one part of your project that cannot be generated again**: a red reminder stays at the top of the page until you download the archive. To go on later, or on another computer, unzip the archive and open its folder.
 

@@ -57,7 +57,7 @@ function methodComment(t, method, mark) {
 function customCode(t, method, hook) {
 	const file = `codecustom/${t.base}_${t.table}_${method}_${hook}.php`;
 	const code = (t.codes[file] ?? '').replaceAll('\r\n', '\n').replace(/^\s*<\?php[ \t]*\n?/, '').replace(/\?>\s*$/, '').trimEnd();
-	if (code == '') return '';
+	if ((code == '') || ((method == 'summary') && isSummaryExample(code))) return '';
 
 	const waiting = /^\s*\/\/ ON HOLD/m.test(code);
 	const error = waiting ? '' : bracketError(code);
@@ -423,6 +423,101 @@ function phpCount(t) {
 	return php;
 }
 
+// THE SUMMARY: free content, chosen by three code blocks. A = visitors, B = logged-in accounts, C = administrators of the table
+function phpSummary(t) {
+	const {table, tableUp, schema} = t;
+	const block = hook => customCode(t, 'summary', hook) || `\thttp_reply(404, 'no_summary_of_${table}');\n`;
+	let php = '';
+	php += '//========================================================================\n';
+	php += `// SUMMARY OF ${tableUp}, for the person who asks ${schema.COMMENT}\n`;
+	php += '//========================================================================\n';
+	php += methodComment(t, 'summary', '/*');
+	php += `if (http_method('GET', 'summary_${table}')) try {\n`;
+	php += `\tif (($_ADMINISTRATOR['table_${table}'] ?? 0) >= 1) // an administrator of this table\n\t{\n${block('C')}\t}\n`;
+	php += `\telse if (isset($_CITIZEN['uuid'])) // a logged-in account\n\t{\n${block('B')}\t}\n`;
+	php += `\telse // a visitor\n\t{\n${block('A')}\t}\n`;
+	php += '\thttp_reply(200);\n';
+	php += '} catch (Throwable $e) { http_reply(500, "L".$e->getLine().":".$e); }\n\n';
+	php += methodComment(t, 'summary', '*/');
+	return php;
+}
+
+// The SQL condition for a record to be visible to all, or ''
+function sqlVisible({table, schema, visitorField}) {
+	if (schema.FIELDS[visitorField]) return `\`${visitorField}\` IS NOT NULL`;
+	return ((table == 'citizens') && schema.FIELDS.disabled) ? '`disabled` IS NULL' : '';
+}
+
+// THE EXAMPLE GIVEN IN EACH BLOCK OF THE SUMMARY: a refusal, then ready-made queries in comments, chosen from the type and the fields of the table
+// sisters = the tables of the same database
+function summaryExample(t, hook, sisters) {
+	const {base, table, one, schema} = t;
+	const type = schema.MODE;
+	const visible = sqlVisible(t);
+	const where = (...conditions) => conditions.some(Boolean) ? ` WHERE ${conditions.filter(Boolean).join(' AND ')}` : '';
+	const number = (title, name, sql, values = '') => `\t// ${title}\n\t//$_JSON['${name}'] = mysqli_fetch_row(sql_prepared("${sql}"${values}))[0];\n`;
+	const list = (title, name, sql, values = '') => `\t// ${title}\n\t//$_JSON['${name}'] = mysqli_fetch_all(sql_prepared("${sql}"${values}), MYSQLI_ASSOC);\n`;
+	const me = ", $_CITIZEN['uuid']";
+
+	// A field with a list of choices, a field that points to another table, the field that says whose record it is
+	const fields = Object.entries(schema.FIELDS).filter(([, info]) => !info.SECRET);
+	const [choice] = fields.find(([, info]) => info.ENUM) ?? [];
+	const [link] = fields.find(([field, info]) => info.REFERENCE && !field.startsWith('citizen_uuid')) ?? [];
+	const mine = schema.MY?.[0];
+	// The first table that points to this one, and by which field
+	const pointsHere = ([, info]) => (info.REFERENCE == `${base}.${table}.uuid`) && !info.SECRET;
+	const user = sisters.find(other => (other != t) && !['ADMIN', 'PERSONAL'].includes(other.schema.MODE) && Object.entries(other.schema.FIELDS).some(pointsHere));
+	const [userLink] = user ? Object.entries(user.schema.FIELDS).find(pointsHere) : [];
+	const userMine = user?.schema.MY?.[0];
+
+	let code = `\thttp_reply(404, 'no_summary_of_${table}'); // to send a summary: delete this line, then the // before one of the examples\n`;
+	if (hook == 'A')
+	{
+		code += '\t// Sent to VISITORS without an account: only what everyone may know. What you put in $_JSON is sent\n';
+		if (type == 'ADMIN') return `${code}\t// This table is reserved for administrators: keep this refusal, unless you have a good reason`;
+		code += number('How many records?', 'number', `SELECT COUNT(*) FROM \`${table}\`${where(visible)}`);
+		// A group of one or two people would say who they are
+		if (choice) code += list(`How many for each ${choice}?${(type == 'PERSONAL') ? ' Groups of less than 5 people are left out: they would be recognized' : ''}`, `by_${choice}`,
+			`SELECT \`${choice}\`, COUNT(*) AS \`number\` FROM \`${table}\`${where(visible)} GROUP BY \`${choice}\`${(type == 'PERSONAL') ? ' HAVING COUNT(*) >= 5' : ''}`);
+		if (type == 'PUBLISHED') code += number('When was the last one published?', 'last', `SELECT MAX(\`published\`) FROM \`${table}\``);
+		if (type == 'READONLY') code += number('When did this table change for the last time?', 'last', `SELECT MAX(COALESCE(\`updated\`, \`created\`)) FROM \`${table}\`${where(visible)}`);
+		// Not for the accounts: it would show what each one does
+		if (user && (table != 'citizens')) code += list(`How many ${user.table} for each record?`, user.table, `SELECT \`${userLink}\`, COUNT(*) AS \`number\` FROM \`${user.table}\`${where(sqlVisible(user))} GROUP BY \`${userLink}\``);
+	}
+	if (hook == 'B')
+	{
+		code += "\t// Sent to LOGGED-IN ACCOUNTS: $_CITIZEN['uuid'] is the one who asks. What you put in $_JSON is sent\n";
+		if (mine) code += number('How many are mine?', 'mine', `SELECT COUNT(*) FROM \`${table}\` WHERE \`${mine}\`=?`, me);
+		if (type == 'ADMIN') return `${code}\t// This table is reserved for administrators: keep this refusal, unless you have a good reason`;
+		if (mine && link) code += number(`How many other accounts have the same ${link} as me?`, 'like_me',
+			`SELECT COUNT(DISTINCT other.\`${mine}\`) FROM \`${table}\` me JOIN \`${table}\` other ON other.\`${link}\`=me.\`${link}\` WHERE me.\`${mine}\`=? AND other.\`${mine}\`<>me.\`${mine}\`${visible ? ` AND other.${visible}` : ''}`, me);
+		if (userMine && (table == 'citizens')) code += number(`How many ${user.table} are mine?`, user.table, `SELECT COUNT(*) FROM \`${user.table}\` WHERE \`${userLink}\`=?`, me);
+		else if (userMine)
+		{
+			code += list(`How many of my ${user.table} for each record?`, `my_${user.table}`, `SELECT \`${userLink}\`, COUNT(*) AS \`number\` FROM \`${user.table}\` WHERE \`${userMine}\`=? GROUP BY \`${userLink}\``, me);
+			code += list('How many other accounts chose the same records as me?', 'same_choices',
+				`SELECT me.\`${userLink}\`, COUNT(DISTINCT other.\`${userMine}\`) AS \`number\` FROM \`${user.table}\` me JOIN \`${user.table}\` other ON other.\`${userLink}\`=me.\`${userLink}\` WHERE me.\`${userMine}\`=? AND other.\`${userMine}\`<>me.\`${userMine}\`${sqlVisible(user) ? ` AND other.${sqlVisible(user)}` : ''} GROUP BY me.\`${userLink}\``, me);
+		}
+		code += number('How many new ones in the last 30 days?', 'new', `SELECT COUNT(*) FROM \`${table}\`${where(visible, '`created` > NOW() - INTERVAL 30 DAY')}`);
+	}
+	if (hook == 'C')
+	{
+		code += '\t// Sent to the ADMINISTRATORS of this table: what has to be watched. What you put in $_JSON is sent\n';
+		code += list('How many new ones on each of the last 30 days?', 'new_by_day', `SELECT DATE(\`created\`) AS \`day\`, COUNT(*) AS \`number\` FROM \`${table}\` WHERE \`created\` > NOW() - INTERVAL 30 DAY GROUP BY DATE(\`created\`) ORDER BY DATE(\`created\`)`);
+		if (visible) code += number((table == 'citizens') ? 'How many paused accounts?' : 'How many are not online yet?', 'hidden', `SELECT COUNT(*) FROM \`${table}\` WHERE NOT (${visible})`);
+		if (type == 'PUBLIC') code += list('Who added the most in the last 24 hours? Everyone can add here: watch for abuse', 'most_active', `SELECT \`created_by\`, COUNT(*) AS \`number\` FROM \`${table}\` WHERE \`created\` > NOW() - INTERVAL 1 DAY GROUP BY \`created_by\` ORDER BY \`number\` DESC LIMIT 10`);
+		if (type == 'NODELETE') code += number('How many are more than one year old? Nobody can delete them, so this table only grows', 'old', `SELECT COUNT(*) FROM \`${table}\` WHERE \`created\` < NOW() - INTERVAL 1 YEAR`);
+		if (user) code += number(`How many have no ${user.table}?`, 'unused', `SELECT COUNT(*) FROM \`${table}\` WHERE NOT EXISTS (SELECT 1 FROM \`${user.table}\` WHERE \`${user.table}\`.\`${userLink}\`=\`${table}\`.\`uuid\`)`);
+		code += list('What has been refused in the last 7 days?', 'refusals', `SELECT \`error\`, COUNT(*) AS \`number\` FROM \`logs\` WHERE \`http_code\`>=400 AND \`api_action\` REGEXP '/(${one}|${table})(/|$)' AND \`created\` > NOW() - INTERVAL 7 DAY GROUP BY \`error\` ORDER BY \`number\` DESC`);
+	}
+	return code.trimEnd();
+}
+
+// Has the example been left as it is? Comments do nothing, and the refusal is written anyway
+function isSummaryExample(code) {
+	return /^(http_reply\(404, 'no_summary_of_\w+'\);)?$/.test(code.replace(/\/\/.*$/gm, '').trim());
+}
+
 // READ A RECORD BY ITS UUID
 function phpGet(t) {
 	const {table, one, oneUp, schema, readableByVisitor, onlineField, visitorField, readableByCitizen} = t;
@@ -541,7 +636,7 @@ http_reply(400, 'unknown_request');
 
 // ALL THE METHODS OF A TABLE
 function phpTable(t) {
-	return [phpPost, phpPut, phpMy, phpCount, phpGet, phpSearch, phpDelete].map(write => write(t)).join('');
+	return [phpPost, phpPut, phpMy, phpCount, phpSummary, phpGet, phpSearch, phpDelete].map(write => write(t)).join('');
 }
 
 // THE ADDRESSES OF A TABLE
@@ -563,6 +658,7 @@ function htaccessTable({table, one, hasMy}) {
 		htaccess += `RewriteRule ^apiV1/${verb}/${names}/?$ api_json.php?_method=${verb} [QSA,L]\n`;
 	}
 	htaccess += `RewriteRule ^apiV1/count/${names}/?$ api_json.php?_method=get&count_${table}=1 [QSA,L]\n`;
+	htaccess += `RewriteRule ^apiV1/summary/${names}/?$ api_json.php?_method=get&summary_${table}=1 [QSA,L]\n`;
 	htaccess += `RewriteRule ^apiV1/search/${names}/?$ api_json.php?_method=get&${table}=1 [QSA,L]\n`;
 	return htaccess;
 }

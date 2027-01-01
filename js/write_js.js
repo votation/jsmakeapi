@@ -92,7 +92,8 @@ function edit${name}(node, data) {
 		...(t.hasMy ? [['GET MY RECORDS', 'my', 'GET', 0, '']] : []),
 		['DELETE A RECORD BY ITS UUID', 'delete', 'DELETE', t.deletableByCitizen ? 0 : 4, 'delete'],
 		['GET A RECORD BY ITS UUID', 'get', 'GET', t.readableByCitizen ? 0 : 1, 'read'],
-		['SEARCH RECORDS', 'search', 'GET', t.readableByCitizen ? 0 : 1, 'read']];
+		['SEARCH RECORDS', 'search', 'GET', t.readableByCitizen ? 0 : 1, 'read'],
+		['SUMMARY FOR THE PERSON WHO ASKS', 'summary', 'GET', 0, '']];
 	for (const [what, prefix, method, level, action] of calls)
 	{
 		if (t.disabled.includes(prefix)) continue; // method disabled: no function
@@ -112,7 +113,7 @@ function ${prefix}${name}(payload, callbackSuccess, callbackError) {${check}
 function jsTables(tables) {
 	const lines = tables.map(({base, table, one, schema, readableByVisitor, readableByCitizen, listable}) => {
 		const read = readableByVisitor ? 'visitor' : (readableByCitizen ? 'citizen' : 'admin');
-		return `	${base}_${table}: {server: '${base}', table: '${table}', record: '${one}', type: '${schema.MODE}', read: '${read}', list: ${listable}, fields: FIELDS_${base}_${table}}`;
+		return `	${base}_${table}: {server: '${base}', table: '${table}', record: '${one}', type: '${schema.MODE || ''}', read: '${read}', list: ${listable}, fields: FIELDS_${base}_${table}}`;
 	});
 	return `
 

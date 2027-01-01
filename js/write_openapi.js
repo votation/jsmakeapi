@@ -114,6 +114,9 @@ function openApiTable(t, openapi) {
 	paths[`/get/${one}/{uuid}`] = {get: method(`Get one ${one} by its UUID`, `${one}Response`, byUuid)};
 	if (t.hasMy) paths[`/my/${one}`] = {get: method(`Get my ${table}`, `${one}CollectionResponse`)};
 	paths[`/count/${one}`] = {get: method(`Count ${table}`, 'IntegerResponse')};
+	// Free content: nobody knows it in advance
+	paths[`/summary/${one}`] = {get: method(`Summary of ${table}, for the person who asks`, 'ValidationExceptionResponse')};
+	paths[`/summary/${one}`].get.responses[200] = {description: 'Free content: see the code blocks of this method', content: {'application/json': {schema: {type: 'object'}}}};
 	paths[`/delete/${one}/{uuid}`] = {delete: method(`Delete one ${one} by its UUID`, 'BooleanResponse', byUuid)};
 	paths[`/search/${one}`] = {get: method(`Search ${one} by criteria`, `${one}CollectionResponse`, {parameters: search})};
 }
