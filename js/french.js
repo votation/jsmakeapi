@@ -138,6 +138,9 @@ DICTIONARIES.fr = {
 	'empty this field': 'vider ce champ',
 	'MySQL deletes these records by itself, whoever owns them, without running their code blocks. To prevent it in some cases, write the check in block B of the Delete method of {1}.':
 		"MySQL supprime lui-même ces enregistrements, quel que soit leur propriétaire, sans lancer leurs blocs de code. Pour l'empêcher dans certains cas, écrivez le contrôle dans le bloc B de la méthode Delete de {1}.",
+	'Sound': 'Son',
+	'Sound in several languages': 'Son en plusieurs langues',
+	'The form asks for one file per language of the site. The page plays the one of its visitor.': 'Le formulaire demande un fichier par langue du site. La page fait entendre celui de la langue du visiteur.',
 	'Careful: NODELETE does not protect them from this deletion.': 'Attention : NODELETE ne les protège pas de cette suppression.',
 	'Careful: {1} may prevent this deletion. Its records point to {2}, with the choice “refuse”.': 'Attention : {1} peut empêcher cette suppression. Ses enregistrements pointent vers {2}, avec le choix « refuser ».',
 	'That record is on another server: MySQL cannot check whether it is deleted later.': "Cet enregistrement est sur un autre serveur : MySQL ne peut pas vérifier s'il est supprimé plus tard.",

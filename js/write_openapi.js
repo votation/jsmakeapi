@@ -23,6 +23,7 @@ const OPENAPI_EXAMPLES = {
 function openApiExample(field, info) {
 	if (info.ENUM) return enumValues(info)[0];
 	if (info.PASSWORD) return 'a long sentence is easy to remember';
+	if (info.MULTILNG && info.FILE) return {en: '0123456789abcdef0123456789abcdef.mp3', fr: 'fedcba9876543210fedcba9876543210.mp3'};
 	if (info.MULTILNG) return {en: 'Hello!', fr: 'Bonjour !', es: '¡Buenos días!'};
 	const byType = {boolean: false, uuid: '12345678-1234-4123-8123-123456789abc', date: '2000-01-31', datetime: '2000-01-31 12:00:00', int: 1, decimal: '1.0', json: '{}'};
 	if (info.TEST in byType) return byType[info.TEST];

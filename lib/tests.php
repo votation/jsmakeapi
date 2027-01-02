@@ -110,7 +110,12 @@ function example(string $base, string $table, string $name) {
 	$byWord = array('EMAIL' => $unique.'@example.org', 'URL' => 'https://example.org/'.$unique, 'DOMAIN' => $unique.'.example.org', 'PHONE' => '+33612345678', 'CURRENCY' => 'EUR', 'COLOR' => '#336699',
 		'MULTILNG' => json_encode(array('en' => $unique)), 'DIGITS' => '12345', 'PASSWORD' => $unique.' Quiet River', 'CODE_JSON' => '{}', 'PAST' => '2001-01-01', 'FUTURE' => '2900-01-01');
 	$candidates = array_values(array_intersect_key($byWord, array_flip($words)));
-	if (in_array('FILE', $words)) foreach (array('jpg', 'pdf', 'txt', 'zip') as $extension) $candidates[] = bin2hex(random_bytes(16)).'.'.$extension;
+	if (in_array('FILE', $words))
+		foreach (array('jpg', 'pdf', 'txt', 'zip', 'mp3') as $extension)
+		{
+			$file = bin2hex(random_bytes(16)).'.'.$extension;
+			$candidates[] = in_array('MULTILNG', $words) ? json_encode(array('en' => $file)) : $file;
+		}
 	if (preg_match("/^enum\('((?:[^']|'')*)'/", $type, $found)) $candidates[] = str_replace("''", "'", $found[1]);
 	elseif ($type == 'char(36)') $candidates[] = query("SELECT UUID() AS u")[0]['u'];
 	elseif (preg_match('/^(date|time|year)/', $type)) array_push($candidates, '2026-01-31', date('Y-m-d'), '2001-01-01', '2900-01-01');

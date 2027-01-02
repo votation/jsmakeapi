@@ -451,6 +451,7 @@ function phpEnum($_field_info) {
 function openApiExample($field, $_field_info) {
 	if (isset($_field_info['ENUM'])) return enumValues($_field_info)[0];
 	if (isset($_field_info['PASSWORD'])) return 'a long sentence is easy to remember';
+	if (isset($_field_info['MULTILNG'], $_field_info['FILE'])) return array("en" => "0123456789abcdef0123456789abcdef.mp3", "fr" => "fedcba9876543210fedcba9876543210.mp3");
 	if (isset($_field_info['MULTILNG'])) return array("en" => "Hello!", "fr" => "Bonjour !", "es" => "¡Buenos días!");
 	switch ($_field_info['TEST'])
 	{

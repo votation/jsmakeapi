@@ -8,6 +8,10 @@ const CODE_LANGUAGES = ['TEXT', 'HTML', 'JSON', 'CSS', 'JAVASCRIPT', 'XML', 'MAR
 // A stored file has a random name, impossible to guess: only its extension can be chosen
 const filePattern = extensions => `^[0-9a-f]{32}\\.(${extensions.join('|')})$`;
 
+// One file per language: {"en": "0f9c...e1.mp3", "fr": "77ab...02.mp3"}
+const filesPattern = extensions => `^\\{("[a-z]{2,3}(-[a-z0-9]+)*": ?"[0-9a-f]{32}\\.(${extensions.join('|')})"(, ?(?=")|(?=\\})))+\\}$`;
+const patternExtensions = pattern => pattern.match(/\\\.\(([\w|]+)\)/)?.[1].split('|') ?? [];
+
 const FIELD_KINDS = {
 	Text: {
 		short: {title: 'Short text', type: 'varchar(255)'},
@@ -38,6 +42,8 @@ const FIELD_KINDS = {
 	Files: {
 		photo: {title: 'Photo', type: 'varchar(40)', pattern: filePattern(PHOTO_EXTENSIONS), word: 'FILE'},
 		pdf: {title: 'PDF document', type: 'varchar(40)', pattern: filePattern(['pdf']), word: 'FILE'},
+		sound: {title: 'Sound', type: 'varchar(40)', pattern: filePattern(['mp3']), word: 'FILE'},
+		sounds: {title: 'Sound in several languages', type: 'text', pattern: filesPattern(['mp3']), word: 'FILE', severalLanguages: true},
 		file: {title: 'Other file', type: 'varchar(40)', pattern: filePattern(['pdf', 'txt', 'csv', 'zip', 'docx', 'xlsx', 'odt', 'ods']), word: 'FILE'}
 	},
 	Other: {
@@ -56,7 +62,8 @@ function kindOf(table, column) {
 	const {words} = readComment(column.comment);
 	const pattern = readPattern(table, column.name);
 	if (words.some(word => word.startsWith('CODE_'))) return 'code';
-	if (words.includes('FILE')) return ['photo', 'pdf'].find(kind => ALL_KINDS[kind].pattern == pattern) ?? 'file';
+	if (words.includes('FILE') && words.includes('MULTILNG')) return 'sounds';
+	if (words.includes('FILE')) return ['photo', 'pdf', 'sound'].find(kind => ALL_KINDS[kind].pattern == pattern) ?? 'file';
 	for (const kind in ALL_KINDS)
 		if (ALL_KINDS[kind].word && words.includes(ALL_KINDS[kind].word)) return kind;
 	if (pattern) return Object.keys(ALL_KINDS).find(kind => ALL_KINDS[kind].pattern == pattern) ?? (typeFamily(column.type) == 'varchar' ? 'short' : 'long');
@@ -66,13 +73,14 @@ function kindOf(table, column) {
 
 // GIVE A KIND TO A FIELD
 function setKind(table, column, kind) {
-	const {type, word, pattern = '', exactCase = false, value = null} = ALL_KINDS[kind];
+	const {type, word, pattern = '', exactCase = false, value = null, severalLanguages = false} = ALL_KINDS[kind];
 	if (ALL_KINDS[kindOf(table, column)]?.value !== undefined) column.nullable = true; // it was required only because of its default value
 	forgetRules(table, column);
 	column.type = type;
 	column.default = value;
 	if (value !== null) column.nullable = false;
 	if (word) addWord(column, word);
+	if (severalLanguages) addWord(column, 'MULTILNG');
 	if (kind == 'photo') addWord(column, 'SIZE_600x600');
 	setPattern(table, column.name, pattern, exactCase);
 	if (kind == 'multilingual') setJson(table, column.name, true);
@@ -126,7 +134,7 @@ function drawKind(box, table, column) {
 		const options = node(select, 'optgroup', '', {label: T(group)});
 		for (const [name, {title}] of Object.entries(kinds)) options.append(new Option(T(title), name, false, name == kind));
 	}
-	const details = {whole: drawValues, code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, file: drawFile, date: drawDates, datetime: drawDates, password: drawPassword}[kind];
+	const details = {whole: drawValues, code: drawCode, multilingual: drawLanguages, photo: drawFile, pdf: drawFile, sound: drawFile, sounds: drawFile, file: drawFile, date: drawDates, datetime: drawDates, password: drawPassword}[kind];
 	if (details) details(box, table, column);
 }
 
@@ -165,15 +173,20 @@ function drawPassword(box) {
 }
 
 function drawFile(box, table, column) {
-	const pattern = readPattern(table, column.name);
-	const extensions = pattern.match(/\((.*)\)/)?.[1].split('|') ?? [];
+	const severalLanguages = readComment(column.comment).words.includes('MULTILNG');
+	const extensions = patternExtensions(readPattern(table, column.name));
 	formLine(box, 'Extensions', 'input', {id: 'field_extensions', value: extensions.join(', '), spellcheck: false}, value => {
 		const wanted = value.toLowerCase().split(/[\s,;|]+/).map(name => name.replace(/^\./, '').replace('jpeg', 'jpg')).filter(Boolean);
 		const unknown = wanted.filter(name => !FILE_EXTENSIONS.includes(name));
 		if (unknown.length || !wanted.length) return alert(T`${unknown.join(', ') || T('An empty list')} cannot be accepted. Choose from: ${FILE_EXTENSIONS.join(', ')}`);
-		setPattern(table, column.name, filePattern([...new Set(wanted)]));
+		setPattern(table, column.name, (severalLanguages ? filesPattern : filePattern)([...new Set(wanted)]));
 	});
 	if (extensions.some(name => PHOTO_EXTENSIONS.includes(name))) drawPhotoSize(box, column);
+	if (severalLanguages)
+	{
+		drawLanguagePicker(box, drawPanel);
+		node(box, 'p', T('The form asks for one file per language of the site. The page plays the one of its visitor.'), {className: 'note'});
+	}
 	node(box, 'p', T('The field holds the name of the file. lib/upload.php receives the file, and checks its size and its real content.'), {className: 'note'});
 }
 
