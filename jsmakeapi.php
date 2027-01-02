@@ -556,7 +556,7 @@ foreach ($_DATABASES as $_B)
 
 	$mysqli = new mysqli(MYSQL_HOST, MYSQL_LOGIN, MYSQL_PASSWD, $_B);
 	if ($mysqli -> connect_errno) echo "<h2 style='color:red;' >".$mysqli -> connect_error."</h2>";
-	else $mysqli -> query("SET NAMES 'utf8'");
+	else $mysqli -> query("SET NAMES 'utf8mb4'");
 	$tables = $mysqli->query("SHOW FULL TABLES FROM ".$_B);
 	// For each table, show the fields
 	while ($table = mysqli_fetch_row($tables))

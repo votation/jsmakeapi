@@ -18,6 +18,7 @@ define('REFUSAL_PAUSE', (float)setting('REFUSAL_PAUSE', '100')); // milliseconds
 
 ini_set('display_errors', IS_TEST ? '1' : '0');
 ini_set('log_errors', '1');
+ini_set('zend.exception_ignore_args', '1'); // the values received by the functions are never written in a log: they may be private
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 $_START = microtime(true);
@@ -109,8 +110,11 @@ function is_reference(string $reference, $value): bool {
 function sql_prepared(string $statement, ...$values) {
 	global $mysqli, $_SQL_COUNT;
 	$_SQL_COUNT++;
-	$query = $mysqli->prepare($statement);
-	try { $query->execute(array_map(fn($value) => is_bool($value) ? (int)$value : $value, $values)); }
+	try {
+		$query = $mysqli->prepare($statement);
+		$query->execute(array_map(fn($value) => is_bool($value) ? (int)$value : $value, $values));
+		return $query->get_result() ?: $query->affected_rows;
+	}
 	catch (mysqli_sql_exception $e) {
 		// Refusals by MySQL caused by the request itself: duplicate record, missing field, text too long, or record still used by another
 		if ($e->getCode() == 1062) http_reply(400, 'already_exists');
@@ -119,9 +123,10 @@ function sql_prepared(string $statement, ...$values) {
 		if (in_array($e->getCode(), array(1264, 1292, 1366))) http_reply(400, 'invalid_value'); // number too large, impossible date...
 		if (in_array($e->getCode(), array(3819, 4025))) http_reply(400, 'value_refused'); // MySQL or MariaDB: CHECK constraint that the API does not know how to read
 		if ($e->getCode() == 1451) http_reply(400, 'still_used_by_another_record');
-		throw $e;
+		if (IS_TEST) throw $e;
+		// The message of MySQL may quote a private text. Online, the logs only keep its number and the query, where each value is a ?
+		throw new Exception('MySQL error '.$e->getCode().' in '.$statement);
 	}
-	return $query->get_result() ?: $query->affected_rows;
 }
 
 // Columns of a table: name => type
